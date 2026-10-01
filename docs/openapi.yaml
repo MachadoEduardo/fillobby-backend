@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Fillobby API
-  version: 2.2.0
+  version: 2.3.0
   description: |
     API REST para grupos de amigos organizarem uma fila compartilhada de jogos.
 
@@ -79,7 +79,7 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
         "429":
-          description: Limite de cinco cadastros por IP por hora excedido.
+          $ref: "#/components/responses/RateLimited"
 
   /api/v1/auth/login:
     post:
@@ -110,7 +110,159 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
         "429":
-          description: Limite de dez tentativas por IP em quinze minutos excedido.
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshSession
+      summary: Renovar sessão
+      description: Usa o refresh token no cookie HttpOnly e o substitui a cada chamada.
+      security: []
+      responses:
+        "200":
+          description: Novo access token; o refresh token é enviado por Set-Cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Origem não permitida para renovação por cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Encerrar sessão atual
+      responses:
+        "200":
+          description: Sessão encerrada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Auth]
+      operationId: logoutAll
+      summary: Encerrar todas as sessões
+      responses:
+        "200":
+          description: Sessões encerradas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/verify/resend:
+    post:
+      tags: [Auth]
+      operationId: resendVerification
+      summary: Reenviar verificação de e-mail
+      responses:
+        "200":
+          description: Resultado do envio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: Envio de e-mail indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/auth/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Confirmar e-mail
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountTokenInput"
+      responses:
+        "200":
+          description: E-mail confirmado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [Auth]
+      operationId: forgotPassword
+      summary: Solicitar recuperação de senha
+      description: Responde da mesma forma para e-mails cadastrados e desconhecidos.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailInput"
+      responses:
+        "200":
+          description: Solicitação recebida.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/auth/password/reset:
+    post:
+      tags: [Auth]
+      operationId: resetPassword
+      summary: Redefinir senha ou reativar conta
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordInput"
+      responses:
+        "200":
+          description: Senha atualizada e sessões revogadas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
 
   /api/v1/auth/me:
     get:
@@ -126,6 +278,60 @@ paths:
                 $ref: "#/components/schemas/CurrentUserSuccess"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/profile/export:
+    post:
+      tags: [Profile]
+      operationId: exportOwnAccount
+      summary: Exportar dados da própria conta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CurrentPasswordInput"
+      responses:
+        "200":
+          description: Dados próprios em JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountExportSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/profile/deactivate:
+    post:
+      tags: [Profile]
+      operationId: deactivateOwnAccount
+      summary: Desativar conta
+      description: Exige transferir ou encerrar grupos próprios.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CurrentPasswordInput"
+      responses:
+        "200":
+          description: Conta desativada e sessões revogadas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Existem grupos sob propriedade da conta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
 
   /api/v1/profile:
     patch:
@@ -1574,6 +1780,12 @@ components:
         $ref: "#/components/schemas/Platform"
 
   responses:
+    RateLimited:
+      description: Limite de tentativas excedido.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     Unauthorized:
       description: |
         `AUTH_TOKEN_REQUIRED` ou `AUTH_TOKEN_INVALID`: JWT ausente, inválido,
@@ -1720,7 +1932,7 @@ components:
     PublicUser:
       type: object
       additionalProperties: false
-      required: [id, name, email, avatarUrl, preferredPlatforms]
+      required: [id, name, email, avatarUrl, preferredPlatforms, emailVerified]
       properties:
         id:
           $ref: "#/components/schemas/ObjectId"
@@ -1733,6 +1945,8 @@ components:
           type: string
           format: email
           example: ana@example.com
+        emailVerified:
+          type: boolean
         avatarUrl:
           type: [string, "null"]
           format: uri
@@ -2304,6 +2518,100 @@ components:
           properties:
             user:
               $ref: "#/components/schemas/PublicUser"
+
+    MessageSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [message]
+          properties:
+            message:
+              type: string
+
+    EmailInput:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    AccountTokenInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 20
+
+    ResetPasswordInput:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          minLength: 20
+        password:
+          type: string
+          format: password
+          minLength: 8
+
+    CurrentPasswordInput:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+
+    AccountExportSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          description: Perfil, associações, jogos, sugestões, votos e avatar da própria conta.
+          required: [exportedAt, account, memberships, games, suggestions, votes, avatar]
+          properties:
+            exportedAt:
+              type: string
+              format: date-time
+            account:
+              type: object
+            memberships:
+              type: array
+              items:
+                type: object
+            games:
+              type: array
+              items:
+                type: object
+            suggestions:
+              type: array
+              items:
+                type: object
+            votes:
+              type: array
+              items:
+                type: object
+            avatar:
+              type: [object, "null"]
+
 
     LoginSuccess:
       type: object

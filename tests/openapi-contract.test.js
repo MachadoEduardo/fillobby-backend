@@ -4,15 +4,20 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import request from "supertest";
 import { parse } from "yaml";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import app from "../app.js";
 import Game from "../src/models/Game.js";
 import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import QueueItem from "../src/models/QueueItem.js";
 import User from "../src/models/User.js";
+import Session from "../src/models/Session.js";
 import Vote from "../src/models/Vote.js";
 import VotingRound from "../src/models/VotingRound.js";
+
+vi.mock("../src/modules/auth/mail.service.js", () => ({
+  sendAccountEmail: vi.fn(async () => {}),
+}));
 
 const contract = parse(
   readFileSync(fileURLToPath(new URL("../docs/openapi.yaml", import.meta.url)), "utf8"),
@@ -70,6 +75,7 @@ integration("OpenAPI central flow contract", () => {
     await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
+    await Session.deleteMany({});
     await User.deleteMany({});
   });
   afterAll(async () => mongoose.default.disconnect());
@@ -92,6 +98,10 @@ integration("OpenAPI central flow contract", () => {
     const authorization = `Bearer ${login.body.data.token}`;
     const me = await request(app).get("/api/v1/auth/me").set("Authorization", authorization);
     assertResponse("get", "/api/v1/auth/me", me);
+    const refreshed = await request(app)
+      .post("/api/v1/auth/refresh")
+      .set("Cookie", login.headers["set-cookie"][0]);
+    assertResponse("post", "/api/v1/auth/refresh", refreshed);
 
     const group = await request(app)
       .post("/api/v1/groups")
@@ -100,6 +110,11 @@ integration("OpenAPI central flow contract", () => {
     expect(group.status).toBe(201);
     assertResponse("post", "/api/v1/groups", group);
     const groupId = group.body.data.id;
+    const exported = await request(app)
+      .post("/api/v1/profile/export")
+      .set("Authorization", authorization)
+      .send({ password: "Password123" });
+    assertResponse("post", "/api/v1/profile/export", exported);
     const repeatedJoin = await request(app)
       .post("/api/v1/groups/join")
       .set("Authorization", authorization)
@@ -181,5 +196,9 @@ integration("OpenAPI central flow contract", () => {
       .get(`/api/v1/groups/${groupId}/history`)
       .set("Authorization", authorization);
     assertResponse("get", "/api/v1/groups/{groupId}/history", history);
+    const loggedOut = await request(app)
+      .post("/api/v1/auth/logout-all")
+      .set("Authorization", authorization);
+    assertResponse("post", "/api/v1/auth/logout-all", loggedOut);
   });
 });
