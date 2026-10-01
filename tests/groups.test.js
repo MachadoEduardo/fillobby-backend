@@ -1,9 +1,8 @@
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
+import { createTestAccessToken } from "./support/session.js";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import app from "../app.js";
-import env from "../src/config/env.js";
 import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import QueueItem from "../src/models/QueueItem.js";
@@ -47,11 +46,7 @@ integration("groups integration", () => {
       email,
       passwordHash: await bcrypt.hash("SenhaForte123", 4),
     });
-    const token = jwt.sign({}, env.jwtSecret, {
-      subject: user._id.toString(),
-      expiresIn: "1h",
-      algorithm: "HS256",
-    });
+    const token = await createTestAccessToken(user._id);
     return { id: user._id.toString(), token };
   }
 

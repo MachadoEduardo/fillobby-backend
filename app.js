@@ -13,6 +13,7 @@ import votingRoundsRoutes from "./src/modules/voting-rounds/voting-rounds.routes
 import historyRoutes from "./src/modules/history/history.routes.js";
 import profileRoutes from "./src/modules/profile/profile.routes.js";
 import { errorMiddleware, notFoundMiddleware } from "./src/middlewares/error.middleware.js";
+import AppError from "./src/shared/errors/AppError.js";
 
 const app = express();
 const localOrigins = [
@@ -31,7 +32,7 @@ app.use(
   cors({
     origin(origin, callback) {
       if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-      return callback(new Error("Origem nao permitida pelo CORS"));
+      return callback(new AppError("ORIGIN_NOT_ALLOWED", "Origem nao permitida.", 403));
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],

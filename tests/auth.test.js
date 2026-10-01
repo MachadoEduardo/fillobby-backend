@@ -1,8 +1,12 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import app from "../app.js";
 import User from "../src/models/User.js";
 import { serializeUser } from "../src/modules/auth/auth.service.js";
+
+vi.mock("../src/modules/auth/mail.service.js", () => ({
+  sendAccountEmail: vi.fn(async () => {}),
+}));
 
 describe("auth contract", () => {
   it("serializes users without password fields", () => {
@@ -19,6 +23,7 @@ describe("auth contract", () => {
       email: "ana@email.com",
       avatarUrl: null,
       preferredPlatforms: [],
+      emailVerified: false,
     });
     expect(serializeUser(user)).not.toHaveProperty("passwordHash");
   });

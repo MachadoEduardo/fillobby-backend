@@ -24,6 +24,7 @@ const userSchema = new mongoose.Schema(
       default: [],
     },
     isActive: { type: Boolean, default: true },
+    emailVerifiedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

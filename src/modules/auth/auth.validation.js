@@ -48,3 +48,15 @@ export const loginSchema = base.extend({
 });
 
 export const emptySchema = base;
+
+export const emailSchema = base.extend({
+  body: z.object({ email: z.string().trim().toLowerCase().email() }).strict(),
+});
+
+export const tokenSchema = base.extend({
+  body: z.object({ token: z.string().min(20).max(200) }).strict(),
+});
+
+export const resetPasswordSchema = base.extend({
+  body: z.object({ token: z.string().min(20).max(200), password: passwordSchema }).strict(),
+});

@@ -1,9 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
+import { createTestAccessToken } from "./support/session.js";
 import app from "../app.js";
-import env from "../src/config/env.js";
 import User from "../src/models/User.js";
 import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
@@ -42,11 +41,7 @@ integration("queue integration", () => {
       email: `queue-${sequence}@example.com`,
       passwordHash: await bcrypt.hash("SenhaForte123", 4),
     });
-    const token = jwt.sign({}, env.jwtSecret, {
-      subject: user._id.toString(),
-      expiresIn: "1h",
-      algorithm: "HS256",
-    });
+    const token = await createTestAccessToken(user._id);
     if (group)
       await GroupMember.create({
         group: group._id,

@@ -1,8 +1,32 @@
+import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
 import User from "../../models/User.js";
+import Session from "../../models/Session.js";
+import AccountToken from "../../models/AccountToken.js";
 import env from "../../config/env.js";
 import AppError from "../../shared/errors/AppError.js";
+import { sendAccountEmail } from "./mail.service.js";
+
+const REFRESH_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+const ACCOUNT_TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+function randomToken() {
+  return randomBytes(32).toString("base64url");
+}
+
+function hashToken(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function accessToken(userId, sessionId) {
+  return jwt.sign({ sid: sessionId.toString() }, env.jwtSecret, {
+    subject: userId.toString(),
+    expiresIn: env.jwtExpiresIn,
+    algorithm: "HS256",
+  });
+}
 
 export function serializeUser(user) {
   return {
@@ -11,7 +35,25 @@ export function serializeUser(user) {
     email: user.email,
     avatarUrl: user.avatarUrl ?? null,
     preferredPlatforms: user.preferredPlatforms ?? [],
+    emailVerified: Boolean(user.emailVerifiedAt),
   };
+}
+
+async function issueAccountToken(user, purpose) {
+  const token = randomToken();
+  const record = await AccountToken.create({
+    user: user._id,
+    purpose,
+    tokenHash: hashToken(token),
+    expiresAt: new Date(Date.now() + ACCOUNT_TOKEN_LIFETIME_MS),
+  });
+  try {
+    await sendAccountEmail({ to: user.email, purpose, token });
+  } catch (error) {
+    await AccountToken.deleteOne({ _id: record._id });
+    throw error;
+  }
+  await AccountToken.deleteMany({ user: user._id, purpose, _id: { $ne: record._id } });
 }
 
 export async function register({ name, email, password }) {
@@ -21,6 +63,13 @@ export async function register({ name, email, password }) {
   const passwordHash = await bcrypt.hash(password, env.bcryptRounds);
   try {
     const user = await User.create({ name, email, passwordHash });
+    if (env.resendApiKey && env.mailFrom) {
+      try {
+        await issueAccountToken(user, "verify");
+      } catch (error) {
+        console.error("Nao foi possivel enviar o e-mail de verificacao:", error.message);
+      }
+    }
     return serializeUser(user);
   } catch (error) {
     if (error?.code === 11000)
@@ -34,10 +83,123 @@ export async function login({ email, password }) {
   if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash)))
     throw new AppError("INVALID_CREDENTIALS", "Email ou senha invalidos.", 401);
 
-  const token = jwt.sign({}, env.jwtSecret, {
-    subject: user._id.toString(),
-    expiresIn: env.jwtExpiresIn,
-    algorithm: "HS256",
+  const refreshToken = randomToken();
+  const session = await Session.create({
+    user: user._id,
+    refreshHash: hashToken(refreshToken),
+    expiresAt: new Date(Date.now() + REFRESH_LIFETIME_MS),
   });
-  return { token, user: serializeUser(user) };
+  return { token: accessToken(user._id, session._id), refreshToken, user: serializeUser(user) };
+}
+
+export async function refresh(refreshToken) {
+  if (!refreshToken) throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
+  const tokenHash = hashToken(refreshToken);
+  const nextRefreshToken = randomToken();
+  const session = await Session.findOneAndUpdate(
+    { refreshHash: tokenHash, revokedAt: null, expiresAt: { $gt: new Date() } },
+    { $set: { refreshHash: hashToken(nextRefreshToken), previousRefreshHash: tokenHash } },
+    { returnDocument: "after" },
+  );
+  if (!session) {
+    await Session.updateOne(
+      { previousRefreshHash: tokenHash, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+    );
+    throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
+  }
+  const user = await User.findOne({ _id: session.user, isActive: true });
+  if (!user) {
+    await logout(session._id);
+    throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
+  }
+  return {
+    token: accessToken(user._id, session._id),
+    refreshToken: nextRefreshToken,
+    user: serializeUser(user),
+  };
+}
+
+export async function logout(sessionId) {
+  await Session.updateOne({ _id: sessionId }, { $set: { revokedAt: new Date() } });
+}
+
+export async function logoutAll(userId) {
+  await Session.updateMany({ user: userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
+}
+
+export async function requestVerification(user) {
+  if (user.emailVerifiedAt) return { message: "E-mail ja verificado." };
+  await issueAccountToken(user, "verify");
+  return { message: "Enviamos um link de verificacao para seu e-mail." };
+}
+
+export async function verifyEmail(token) {
+  await mongoose.connection.transaction(async (session) => {
+    const record = await AccountToken.findOneAndUpdate(
+      {
+        tokenHash: hashToken(token),
+        purpose: "verify",
+        usedAt: null,
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { usedAt: new Date() } },
+      { returnDocument: "after", session },
+    );
+    if (!record) throw new AppError("ACCOUNT_TOKEN_INVALID", "Link invalido ou expirado.", 422);
+    const user = await User.findByIdAndUpdate(
+      record.user,
+      { $set: { emailVerifiedAt: new Date() } },
+      { returnDocument: "after", session },
+    );
+    if (!user) throw new AppError("ACCOUNT_TOKEN_INVALID", "Link invalido ou expirado.", 422);
+  });
+  return { message: "E-mail verificado com sucesso." };
+}
+
+export async function forgotPassword(email) {
+  const result = { message: "Se o e-mail estiver cadastrado, enviaremos um link de recuperacao." };
+  const user = await User.findOne({ email });
+  if (user) {
+    try {
+      await issueAccountToken(user, "reset");
+    } catch (error) {
+      console.error("Nao foi possivel enviar o e-mail de recuperacao:", error.message);
+    }
+  }
+  return result;
+}
+
+export async function resetPassword({ token, password }) {
+  const passwordHash = await bcrypt.hash(password, env.bcryptRounds);
+  await mongoose.connection.transaction(async (session) => {
+    const record = await AccountToken.findOneAndUpdate(
+      {
+        tokenHash: hashToken(token),
+        purpose: "reset",
+        usedAt: null,
+        expiresAt: { $gt: new Date() },
+      },
+      { $set: { usedAt: new Date() } },
+      { returnDocument: "after", session },
+    );
+    if (!record) throw new AppError("ACCOUNT_TOKEN_INVALID", "Link invalido ou expirado.", 422);
+    const updated = await User.updateOne(
+      { _id: record.user },
+      { $set: { passwordHash, isActive: true } },
+      { session },
+    );
+    if (!updated.matchedCount)
+      throw new AppError("ACCOUNT_TOKEN_INVALID", "Link invalido ou expirado.", 422);
+    await Session.updateMany(
+      { user: record.user, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+      { session },
+    );
+    await AccountToken.deleteMany(
+      { user: record.user, purpose: "reset", _id: { $ne: record._id } },
+      { session },
+    );
+  });
+  return { message: "Senha atualizada. Entre novamente." };
 }

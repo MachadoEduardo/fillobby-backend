@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import bcrypt from "bcrypt";
-import jwt from "jsonwebtoken";
+import { createTestAccessToken } from "./support/session.js";
 import mongoose from "mongoose";
 import request from "supertest";
 import app from "../app.js";
@@ -56,11 +56,7 @@ integration("profile integration", () => {
       email: "ana@email.com",
       passwordHash,
     });
-    token = jwt.sign({}, env.jwtSecret, {
-      subject: user._id.toString(),
-      expiresIn: "1h",
-      algorithm: "HS256",
-    });
+    token = await createTestAccessToken(user._id);
   });
 
   afterAll(async () => {
