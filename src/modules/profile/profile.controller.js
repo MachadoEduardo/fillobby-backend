@@ -1,5 +1,31 @@
 import * as profileService from "./profile.service.js";
 
+export async function exportAccount(req, res, next) {
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).json({
+      success: true,
+      data: await profileService.exportAccount({ user: req.user, password: req.body.password }),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function deactivateAccount(req, res, next) {
+  try {
+    return res.status(200).json({
+      success: true,
+      data: await profileService.deactivateAccount({
+        user: req.user,
+        password: req.body.password,
+      }),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function update(req, res, next) {
   try {
     const data = await profileService.updateProfile({

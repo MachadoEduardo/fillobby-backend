@@ -2,8 +2,15 @@ import bcrypt from "bcrypt";
 import mongoose from "mongoose";
 import User from "../../models/User.js";
 import UserAvatar from "../../models/UserAvatar.js";
+import Session from "../../models/Session.js";
+import AccountToken from "../../models/AccountToken.js";
+import GroupMember from "../../models/GroupMember.js";
+import Game from "../../models/Game.js";
+import QueueItem from "../../models/QueueItem.js";
+import Vote from "../../models/Vote.js";
 import env from "../../config/env.js";
 import { serializeUser } from "../auth/auth.service.js";
+import { deactivateUserMemberships } from "../groups/groups.service.js";
 import AppError from "../../shared/errors/AppError.js";
 
 function detectContentType(data) {
@@ -63,8 +70,86 @@ export async function changePassword({ user, currentPassword, newPassword }) {
     );
 
   currentUser.passwordHash = await bcrypt.hash(newPassword, env.bcryptRounds);
-  await currentUser.save();
+  await mongoose.connection.transaction(async (session) => {
+    await currentUser.save({ session });
+    await AccountToken.deleteMany({ user: user._id, purpose: "reset" }, { session });
+    await Session.updateMany(
+      { user: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+      { session },
+    );
+  });
   return serializeUser(currentUser);
+}
+
+async function requirePassword(userId, password) {
+  const current = await User.findById(userId).select("+passwordHash");
+  if (!current || !current.isActive || !(await bcrypt.compare(password, current.passwordHash)))
+    throw new AppError("INVALID_CURRENT_PASSWORD", "Senha atual incorreta.", 422);
+  return current;
+}
+
+export async function exportAccount({ user, password }) {
+  const current = await requirePassword(user._id, password);
+  const [memberships, games, suggestions, votes, avatar] = await Promise.all([
+    GroupMember.find({ user: user._id }).select("group role status joinedAt").lean(),
+    Game.find({ createdBy: user._id })
+      .select("title platforms maxPlayers createdAt isActive")
+      .lean(),
+    QueueItem.find({ suggestedBy: user._id })
+      .select("group game status createdAt completedAt")
+      .lean(),
+    Vote.find({ user: user._id }).select("queueItem createdAt").lean(),
+    UserAvatar.findOne({ user: user._id }).lean(),
+  ]);
+  return {
+    exportedAt: new Date().toISOString(),
+    account: { ...serializeUser(current), createdAt: current.createdAt },
+    memberships: memberships.map(({ group, role, status, joinedAt }) => ({
+      groupId: group.toString(),
+      role,
+      status,
+      joinedAt,
+    })),
+    games: games.map(({ _id, title, platforms, maxPlayers, createdAt, isActive }) => ({
+      id: _id.toString(),
+      title,
+      platforms,
+      maxPlayers,
+      createdAt,
+      isActive,
+    })),
+    suggestions: suggestions.map(({ _id, group, game, status, createdAt, completedAt }) => ({
+      id: _id.toString(),
+      groupId: group.toString(),
+      gameId: game.toString(),
+      status,
+      createdAt,
+      completedAt,
+    })),
+    votes: votes.map(({ queueItem, createdAt }) => ({
+      queueItemId: queueItem.toString(),
+      createdAt,
+    })),
+    avatar: avatar
+      ? { contentType: avatar.contentType, dataBase64: avatar.data.toString("base64") }
+      : null,
+  };
+}
+
+export async function deactivateAccount({ user, password }) {
+  await requirePassword(user._id, password);
+  await mongoose.connection.transaction(async (session) => {
+    await deactivateUserMemberships({ userId: user._id, session });
+    user.isActive = false;
+    await user.save({ session });
+    await Session.updateMany(
+      { user: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+      { session },
+    );
+  });
+  return { message: "Conta desativada. Para reativa-la, recupere sua senha." };
 }
 
 export async function uploadAvatar({ user, data, contentType }) {

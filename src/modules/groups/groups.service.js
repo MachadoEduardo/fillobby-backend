@@ -393,6 +393,39 @@ export async function leaveGroup({ groupId, userId }) {
   return { userId: id(userId), status: "INACTIVE" };
 }
 
+export async function deactivateUserMemberships({ userId, session }) {
+  const memberships = await GroupMember.find({ user: userId, status: "ACTIVE" }).session(session);
+  const groups = await Group.find({
+    _id: { $in: memberships.map((membership) => membership.group) },
+    isActive: true,
+  }).session(session);
+  const activeGroups = new Map(groups.map((group) => [id(group._id), group]));
+
+  for (const membership of memberships) {
+    const group = activeGroups.get(id(membership.group));
+    if (group && (id(group.owner) === id(userId) || membership.role === "OWNER"))
+      throw new AppError(
+        "OWNED_GROUPS_REMAIN",
+        "Transfira a propriedade ou encerre seus grupos antes de desativar a conta.",
+        409,
+      );
+
+    if (group) {
+      await deactivateMembership({
+        group,
+        membership,
+        userId,
+        status: "INACTIVE",
+        session,
+      });
+    } else {
+      membership.status = "INACTIVE";
+      membership.role = "MEMBER";
+      await membership.save({ session });
+    }
+  }
+}
+
 export async function restoreMember({ groupId, userId, targetUserId }) {
   const { group, membership } = await getActiveGroupContext(groupId, userId);
   requireRole(membership, ["OWNER", "ADMIN"]);

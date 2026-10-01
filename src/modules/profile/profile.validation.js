@@ -56,3 +56,9 @@ export const updatePreferencesSchema = z.object({
   params: z.object({}),
   query: emptyQuery,
 });
+
+export const accountActionSchema = z.object({
+  body: z.object({ password: z.string().min(1) }).strict(),
+  params: z.object({}),
+  query: emptyQuery,
+});
