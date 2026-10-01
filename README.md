@@ -14,6 +14,8 @@ npm run dev
 
 A API fica em `http://localhost:3000` por padrão. O contrato dos endpoints, parâmetros e respostas está em [`docs/openapi.yaml`](docs/openapi.yaml).
 
+Para recuperação de senha e verificação de e-mail, configure `RESEND_API_KEY` com uma chave real do Resend (substitua `re_xxxxxxxxx` do exemplo) e `MAIL_FROM`. Em testes iniciais, pode usar `MAIL_FROM=onboarding@resend.dev`, mas esse remetente só pode enviar para o endereço da própria conta Resend. Para enviar a outros usuários, verifique um domínio no Resend e use um remetente desse domínio. Configure `APP_PUBLIC_URL` com a URL pública do frontend, para gerar os links. Em produção, a chave e o remetente são obrigatórios. Os access tokens duram 15 minutos; as sessões são renovadas por cookie HttpOnly durante até 30 dias. Ao implantar a mudança, usuários com JWT antigo precisarão entrar novamente.
+
 ## Solução completa com Docker
 
 Mantenha `fillobby-backend` e `fillobby-frontend` como diretórios irmãos. A partir deste diretório:
@@ -23,6 +25,8 @@ docker compose up --build
 ```
 
 Isso inicia MongoDB, API (`http://localhost:3000`) e frontend (`http://localhost:5173`) para desenvolvimento. Encerre com `docker compose down`; os volumes permanecem para a próxima execução. O Compose usa configuração local de desenvolvimento, não de produção.
+
+O Compose lê `RESEND_API_KEY` e `MAIL_FROM` do `.env` deste diretório; após alterar essas variáveis, recrie o backend com `docker compose up -d --build --force-recreate backend`. Verifique erros do provedor em `docker compose logs backend` (sem imprimir a chave).
 
 ## Verificação
 

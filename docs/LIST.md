@@ -29,7 +29,6 @@ Limitações que devem ser tratadas antes de uma expansão grande:
 - `QueueItem` representa sugestão, votação, formação de time, partida e histórico ao mesmo tempo;
 - services de grupos e fila concentram regras, persistência e coordenação entre módulos;
 - a base de CI e E2E está pronta, mas deve crescer junto com cada novo fluxo de negócio relevante;
-- JWT fica no `localStorage`, sem revogação, recuperação de senha ou ciclo de sessões;
 - paginação de grupos ocorre em memória e a interface usa limites fixos de 50/100 itens;
 - polling frequente substitui uma estratégia de sincronização orientada a eventos;
 - preferências de plataforma são cadastradas, mas ainda não influenciam decisões;
@@ -141,7 +140,7 @@ Permitir autoinscrição quando habilitada, saída voluntária antes da partida,
 
 **Parcialmente concluído:** administrador pode habilitar autoinscrição por item após a votação; membros ativos entram até a capacidade do jogo e podem sair antes de `PLAYING`, inclusive quando incluídos manualmente. A seleção administrativa continua disponível sem sobrescrever alterações simultâneas, e a prontidão é recalculada atomicamente. Mínimo de jogadores e lista de espera permanecem pendentes para quando houver regras de sessão e demanda real.
 
-### 10. Navegação e sincronização mais claras — P1
+### 10. Navegação e sincronização mais claras — P1 ✅
 
 Persistir aba, filtros e paginação na URL, mostrar quando os dados foram atualizados e reduzir polling conforme aba e visibilidade. Manter atualização manual e dados anteriores quando houver falha.
 
@@ -151,7 +150,9 @@ Persistir aba, filtros e paginação na URL, mostrar quando os dados foram atual
 - **Impacto:** rotas, componentes e React Query.
 - **Tipo:** UX e performance.
 
-### 11. Contas e sessões seguras — P0
+**Concluído:** abas do grupo e filtros/paginação do histórico e catálogo persistem na URL. A interface informa a última atualização, mantém ação manual e dados anteriores em falhas; o polling respeita a aba ativa e a visibilidade. O fluxo de navegação, atualização manual e retorno pelo histórico do navegador está coberto em `e2e/navigation-sync.spec.ts`.
+
+### 11. Contas e sessões seguras — P0 ✅
 
 Implementar recuperação de senha, verificação de e-mail e sessões revogáveis com access token curto e refresh token rotativo em cookie `HttpOnly`. Adicionar logout de todos os dispositivos, desativação e exportação da conta.
 
@@ -160,6 +161,8 @@ Implementar recuperação de senha, verificação de e-mail e sessões revogáve
 - **Dependências:** provedor de e-mail, modelo de sessões e política de retenção.
 - **Impacto:** autenticação, perfil, frontend e banco.
 - **Tipo:** segurança e funcional.
+
+**Concluído:** login cria sessão revogável com access token de 15 minutos e refresh rotativo de até 30 dias em cookie `HttpOnly`; o frontend renova a sessão pelo proxy `/api`, sem guardar JWT no `localStorage`. Há saída da sessão atual ou de todos os dispositivos, verificação de e-mail com aviso discreto, recuperação de senha por link de uso único, exportação JSON e desativação reversível. A desativação exige transferir grupos próprios, encerra as demais associações e limpa participação/votos ativos sem apagar o histórico; para voltar aos grupos, é necessário um convite. O envio real requer Resend configurado no backend.
 
 ## Etapa 2 — Completar a organização da partida
 

@@ -38,12 +38,14 @@ services:
       MONGO_URI: mongodb://mongodb:27017/${FILLOBBY_DB_NAME:-fillobby}?replicaSet=rs0
       TEST_MONGO_URI: mongodb://mongodb:27017/${FILLOBBY_TEST_DB_NAME:-fillobby_test}?replicaSet=rs0
       JWT_SECRET: local-docker-secret-not-for-production
-      JWT_EXPIRES_IN: 1d
       BCRYPT_ROUNDS: 12
       AUTH_REGISTER_RATE_LIMIT: ${FILLOBBY_AUTH_REGISTER_RATE_LIMIT:-5}
       AUTH_LOGIN_RATE_LIMIT: ${FILLOBBY_AUTH_LOGIN_RATE_LIMIT:-10}
       NODE_ENV: ${FILLOBBY_NODE_ENV:-development}
       FRONTEND_URL: http://localhost:${FILLOBBY_FRONTEND_PORT:-5173}
+      APP_PUBLIC_URL: http://localhost:${FILLOBBY_FRONTEND_PORT:-5173}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     command: ["npm", "run", "dev:docker"]
     ports:
       - "${FILLOBBY_BACKEND_PORT:-3000}:3000"
@@ -65,7 +67,7 @@ services:
       context: ../fillobby-frontend
       target: development
     environment:
-      VITE_API_URL: http://localhost:${FILLOBBY_BACKEND_PORT:-3000}
+      API_PROXY_TARGET: http://backend:3000
       VITE_DOCKER_POLLING: "true"
     ports:
       - "${FILLOBBY_FRONTEND_PORT:-5173}:5173"
