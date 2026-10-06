@@ -6,6 +6,9 @@ import app from "../app.js";
 import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import QueueItem from "../src/models/QueueItem.js";
+import GameSession from "../src/models/GameSession.js";
+import Game from "../src/models/Game.js";
+import { createTestGameSession } from "./support/game-session.js";
 import User from "../src/models/User.js";
 import Vote from "../src/models/Vote.js";
 import { createGroupSchema } from "../src/modules/groups/groups.validation.js";
@@ -32,6 +35,8 @@ integration("groups integration", () => {
   afterEach(async () => {
     await Vote.deleteMany({});
     await QueueItem.deleteMany({});
+    await GameSession.deleteMany({});
+    await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
     await User.deleteMany({});
@@ -162,16 +167,22 @@ integration("groups integration", () => {
       .post("/api/v1/groups/join")
       .set("Authorization", `Bearer ${member.token}`)
       .send({ inviteCode: created.body.data.inviteCode });
-    const item = await QueueItem.create({
+    const game = await Game.create({
+      title: "Cleanup game",
+      normalizedTitle: "cleanup game",
+      platforms: ["PC"],
+      createdBy: owner.id,
+    });
+    const item = await createTestGameSession({
       group: created.body.data.id,
-      game: new mongoose.default.Types.ObjectId(),
+      game: game._id,
       suggestedBy: member.id,
-      status: "WAITING_PLAYERS",
+      status: "DRAFT",
       participants: [member.id],
       readyUsers: [member.id],
       voteCount: 1,
     });
-    await Vote.create({ queueItem: item._id, user: member.id });
+    await Vote.create({ queueItem: item.sourceQueueItem, user: member.id });
     const removed = await request(app)
       .delete(`/api/v1/groups/${created.body.data.id}/members/${member.id}`)
       .set("Authorization", `Bearer ${owner.token}`);
@@ -182,11 +193,11 @@ integration("groups integration", () => {
       .send({ inviteCode: created.body.data.inviteCode });
     expect(deniedRejoin.status).toBe(403);
     expect(deniedRejoin.body.error.code).toBe("MEMBERSHIP_REMOVED");
-    const updated = await QueueItem.findById(item._id);
+    const updated = await GameSession.findById(item._id);
     expect(updated.participants).toHaveLength(0);
     expect(updated.readyUsers).toHaveLength(0);
-    expect(updated.voteCount).toBe(0);
-    expect(await Vote.countDocuments({ user: member.id })).toBe(0);
+    expect(updated.voteCount).toBe(1);
+    expect(await Vote.countDocuments({ user: member.id })).toBe(1);
   });
 
   it("recalculates readiness after removing a member from a waiting item", async () => {
@@ -202,11 +213,17 @@ integration("groups integration", () => {
       .set("Authorization", `Bearer ${member.token}`)
       .send({ inviteCode: created.body.data.inviteCode });
 
-    const item = await QueueItem.create({
+    const game = await Game.create({
+      title: "Cleanup game",
+      normalizedTitle: "cleanup game",
+      platforms: ["PC"],
+      createdBy: owner.id,
+    });
+    const item = await createTestGameSession({
       group: created.body.data.id,
-      game: new mongoose.default.Types.ObjectId(),
+      game: game._id,
       suggestedBy: owner.id,
-      status: "WAITING_PLAYERS",
+      status: "DRAFT",
       participants: [owner.id, member.id],
       readyUsers: [owner.id],
     });
@@ -216,7 +233,7 @@ integration("groups integration", () => {
       .set("Authorization", `Bearer ${owner.token}`);
 
     expect(removed.status).toBe(200);
-    const updated = await QueueItem.findById(item._id);
+    const updated = await GameSession.findById(item._id);
     expect(updated.participants.map(String)).toEqual([owner.id]);
     expect(updated.readyUsers.map(String)).toEqual([owner.id]);
     expect(updated.status).toBe("READY");
@@ -239,8 +256,6 @@ integration("groups integration", () => {
       game: new mongoose.default.Types.ObjectId(),
       suggestedBy: member.id,
       status: "VOTING",
-      participants: [member.id],
-      readyUsers: [member.id],
       voteCount: 1,
     });
     await Vote.create({ queueItem: item._id, user: member.id });
@@ -260,8 +275,6 @@ integration("groups integration", () => {
     ).toBeTruthy();
 
     const updated = await QueueItem.findById(item._id);
-    expect(updated.participants).toHaveLength(0);
-    expect(updated.readyUsers).toHaveLength(0);
     expect(updated.voteCount).toBe(0);
     expect(await Vote.countDocuments({ user: member.id })).toBe(0);
   });

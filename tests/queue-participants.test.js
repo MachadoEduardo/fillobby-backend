@@ -8,11 +8,13 @@ import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import Game from "../src/models/Game.js";
 import QueueItem from "../src/models/QueueItem.js";
+import GameSession from "../src/models/GameSession.js";
+import { createTestGameSession } from "./support/game-session.js";
 import Vote from "../src/models/Vote.js";
 
 const integration = process.env.TEST_MONGO_URI ? describe : describe.skip;
 
-integration("queue participants and readiness integration", () => {
+integration("game session participants and readiness integration", () => {
   let mongoose;
   let sequence = 0;
 
@@ -24,6 +26,7 @@ integration("queue participants and readiness integration", () => {
   afterEach(async () => {
     await Vote.deleteMany({});
     await QueueItem.deleteMany({});
+    await GameSession.deleteMany({});
     await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
@@ -55,7 +58,7 @@ integration("queue participants and readiness integration", () => {
     return { user, token };
   }
 
-  async function createContext(status = "VOTING", maxPlayers = 2) {
+  async function createContext(status = "DRAFT", maxPlayers = 2) {
     const owner = await createUser("Participants Owner");
     sequence += 1;
     const group = await Group.create({
@@ -78,7 +81,7 @@ integration("queue participants and readiness integration", () => {
       maxPlayers,
       createdBy: owner.user._id,
     });
-    const item = await QueueItem.create({
+    const item = await createTestGameSession({
       group: group._id,
       game: game._id,
       suggestedBy: first.user._id,
@@ -89,15 +92,15 @@ integration("queue participants and readiness integration", () => {
   }
 
   function participantsPath(groupId, itemId) {
-    return `/api/v1/groups/${groupId}/queue/${itemId}/participants`;
+    return `/api/v1/groups/${groupId}/game-sessions/${itemId}/participants`;
   }
 
   function readyPath(groupId, itemId) {
-    return `/api/v1/groups/${groupId}/queue/${itemId}/ready`;
+    return `/api/v1/groups/${groupId}/game-sessions/${itemId}/ready`;
   }
 
   function selfEnrollmentPath(groupId, itemId) {
-    return `/api/v1/groups/${groupId}/queue/${itemId}/self-enrollment`;
+    return `/api/v1/groups/${groupId}/game-sessions/${itemId}/self-enrollment`;
   }
 
   function setSelfEnrollment(owner, group, item, enabled = true) {
@@ -107,7 +110,7 @@ integration("queue participants and readiness integration", () => {
       .send({ enabled });
   }
 
-  it("lets an administrator select active members and closes voting", async () => {
+  it("lets an administrator select active members before play", async () => {
     const { owner, first, second, group, item } = await createContext();
     const response = await request(app)
       .put(participantsPath(group._id, item._id))
@@ -115,7 +118,7 @@ integration("queue participants and readiness integration", () => {
       .send({ participantIds: [first.user._id, second.user._id] });
 
     expect(response.status).toBe(200);
-    expect(response.body.data.status).toBe("WAITING_PLAYERS");
+    expect(response.body.data.status).toBe("DRAFT");
     expect(response.body.data.participantIds).toEqual([
       first.user._id.toString(),
       second.user._id.toString(),
@@ -183,11 +186,11 @@ integration("queue participants and readiness integration", () => {
       });
     expect(excessive.status).toBe(422);
     expect(excessive.body.error.code).toBe("MAX_PLAYERS_EXCEEDED");
-    expect((await QueueItem.findById(item._id)).participants).toHaveLength(0);
+    expect((await GameSession.findById(item._id)).participants).toHaveLength(0);
   });
 
-  it("allows participant selection only while voting or waiting", async () => {
-    const { owner, first, group, item } = await createContext("READY");
+  it("blocks participant changes after the session starts", async () => {
+    const { owner, first, group, item } = await createContext("PLAYING");
     item.participants = [first.user._id];
     item.readyUsers = [first.user._id];
     await item.save();
@@ -213,7 +216,7 @@ integration("queue participants and readiness integration", () => {
       .set("Authorization", `Bearer ${first.token}`)
       .send({});
     expect(firstReady.status).toBe(200);
-    expect(firstReady.body.data.status).toBe("WAITING_PLAYERS");
+    expect(firstReady.body.data.status).toBe("DRAFT");
     expect(firstReady.body.data.readyUserIds).toEqual([first.user._id.toString()]);
 
     const repeated = await request(app)
@@ -257,19 +260,19 @@ integration("queue participants and readiness integration", () => {
       .delete(readyPath(group._id, item._id))
       .set("Authorization", `Bearer ${first.token}`);
     expect(response.status).toBe(200);
-    expect(response.body.data.status).toBe("WAITING_PLAYERS");
+    expect(response.body.data.status).toBe("DRAFT");
     expect(response.body.data.readyUserIds).toEqual([]);
 
     const repeated = await request(app)
       .delete(readyPath(group._id, item._id))
       .set("Authorization", `Bearer ${first.token}`);
     expect(repeated.status).toBe(200);
-    expect(repeated.body.data.status).toBe("WAITING_PLAYERS");
+    expect(repeated.body.data.status).toBe("DRAFT");
     expect(repeated.body.data.readyUserIds).toEqual([]);
   });
 
   it("keeps readiness as a subset when participants are adjusted", async () => {
-    const { owner, first, second, group, item } = await createContext("WAITING_PLAYERS");
+    const { owner, first, second, group, item } = await createContext("DRAFT");
     item.participants = [first.user._id, second.user._id];
     item.readyUsers = [first.user._id];
     await item.save();
@@ -304,14 +307,14 @@ integration("queue participants and readiness integration", () => {
     ]);
     expect(responses.map(({ status }) => status)).toEqual([200, 200]);
 
-    const persisted = await QueueItem.findById(item._id);
+    const persisted = await GameSession.findById(item._id);
     expect(persisted.readyUsers).toHaveLength(2);
     expect(new Set(persisted.readyUsers.map(String)).size).toBe(2);
     expect(persisted.status).toBe("READY");
   });
 
-  it("allows only admins to enable self-enrollment after voting", async () => {
-    const { owner, first, group, item } = await createContext("WAITING_PLAYERS");
+  it("allows only admins to enable session self-enrollment", async () => {
+    const { owner, first, group, item } = await createContext("DRAFT");
     const memberAttempt = await request(app)
       .patch(selfEnrollmentPath(group.id, item.id))
       .set("Authorization", `Bearer ${first.token}`)
@@ -330,7 +333,7 @@ integration("queue participants and readiness integration", () => {
   });
 
   it("lets members join, become ready, and leave before play while respecting capacity", async () => {
-    const { owner, first, second, group, item } = await createContext("WAITING_PLAYERS", 1);
+    const { owner, first, second, group, item } = await createContext("DRAFT", 1);
     const base = participantsPath(group.id, item.id);
     const closed = await request(app)
       .post(`${base}/me`)
@@ -344,7 +347,7 @@ integration("queue participants and readiness integration", () => {
       .send({});
     expect(joined.status).toBe(200);
     expect(joined.body.data.participantIds).toEqual([first.user.id]);
-    expect(joined.body.data.status).toBe("WAITING_PLAYERS");
+    expect(joined.body.data.status).toBe("DRAFT");
     const full = await request(app)
       .post(`${base}/me`)
       .set("Authorization", `Bearer ${second.token}`)
@@ -361,7 +364,7 @@ integration("queue participants and readiness integration", () => {
       .set("Authorization", `Bearer ${first.token}`);
     expect(left.status).toBe(200);
     expect(left.body.data).toMatchObject({
-      status: "WAITING_PLAYERS",
+      status: "DRAFT",
       participantIds: [],
       readyUserIds: [],
     });
@@ -372,7 +375,7 @@ integration("queue participants and readiness integration", () => {
   });
 
   it("preserves concurrent member changes when an admin applies a roster delta", async () => {
-    const { owner, first, second, group, item } = await createContext("WAITING_PLAYERS", 3);
+    const { owner, first, second, group, item } = await createContext("DRAFT", 3);
     const base = participantsPath(group.id, item.id);
     await setSelfEnrollment(owner, group, item);
     const [joined, edited] = await Promise.all([
@@ -384,7 +387,7 @@ integration("queue participants and readiness integration", () => {
     ]);
     expect(joined.status).toBe(200);
     expect(edited.status).toBe(200);
-    expect(new Set((await QueueItem.findById(item.id)).participants.map(String))).toEqual(
+    expect(new Set((await GameSession.findById(item.id)).participants.map(String))).toEqual(
       new Set([first.user.id, second.user.id]),
     );
     await request(app)
@@ -412,7 +415,7 @@ integration("queue participants and readiness integration", () => {
   });
 
   it("does not overbook when two members join the last available place", async () => {
-    const { owner, first, second, group, item } = await createContext("WAITING_PLAYERS", 1);
+    const { owner, first, second, group, item } = await createContext("DRAFT", 1);
     await setSelfEnrollment(owner, group, item);
     const path = `${participantsPath(group.id, item.id)}/me`;
     const responses = await Promise.all([
@@ -420,7 +423,7 @@ integration("queue participants and readiness integration", () => {
       request(app).post(path).set("Authorization", `Bearer ${second.token}`).send({}),
     ]);
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
-    expect((await QueueItem.findById(item.id)).participants).toHaveLength(1);
+    expect((await GameSession.findById(item.id)).participants).toHaveLength(1);
   });
 
   it("returns a ready item to waiting when another member joins and blocks a premature start", async () => {
@@ -434,23 +437,23 @@ integration("queue participants and readiness integration", () => {
       .set("Authorization", `Bearer ${second.token}`)
       .send({});
     expect(joined.body.data).toMatchObject({
-      status: "WAITING_PLAYERS",
+      status: "DRAFT",
       readyUserIds: [first.user.id],
     });
-    const startPath = `/api/v1/groups/${group.id}/queue/${item.id}/status`;
+    const startPath = `/api/v1/groups/${group.id}/game-sessions/${item.id}/start`;
     const prematureStart = await request(app)
-      .patch(startPath)
+      .post(startPath)
       .set("Authorization", `Bearer ${owner.token}`)
-      .send({ status: "PLAYING" });
+      .send({});
     expect(prematureStart.status).not.toBe(200);
     await request(app)
       .post(readyPath(group.id, item.id))
       .set("Authorization", `Bearer ${second.token}`)
       .send({});
     const started = await request(app)
-      .patch(startPath)
+      .post(startPath)
       .set("Authorization", `Bearer ${owner.token}`)
-      .send({ status: "PLAYING" });
+      .send({});
     expect(started.status).toBe(200);
 
     const lateExit = await request(app)
@@ -460,7 +463,7 @@ integration("queue participants and readiness integration", () => {
   });
 
   it("rejects invalid or excessive administrative additions without changing the roster", async () => {
-    const { owner, first, second, group, item } = await createContext("WAITING_PLAYERS", 1);
+    const { owner, first, second, group, item } = await createContext("DRAFT", 1);
     const path = participantsPath(group.id, item.id);
     await request(app)
       .patch(path)
@@ -482,6 +485,6 @@ integration("queue participants and readiness integration", () => {
       .send({ addIds: [second.user.id], removeIds: [] });
     expect(removed.status).toBe(422);
     expect(removed.body.error.code).toBe("INVALID_QUEUE_PARTICIPANTS");
-    expect((await QueueItem.findById(item.id)).participants.map(String)).toEqual([first.user.id]);
+    expect((await GameSession.findById(item.id)).participants.map(String)).toEqual([first.user.id]);
   });
 });

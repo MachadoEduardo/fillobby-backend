@@ -5,6 +5,7 @@ import VotingRound from "../../models/VotingRound.js";
 import AppError from "../../shared/errors/AppError.js";
 import { getActiveGroupContext } from "../groups/groups.service.js";
 import { QUEUE_STATUS } from "../queue/queue.constants.js";
+import { createSessionFromDecision } from "../game-sessions/game-sessions.service.js";
 
 function requireAdmin(membership) {
   if (!["OWNER", "ADMIN"].includes(membership.role))
@@ -64,6 +65,7 @@ async function serializeRound(round) {
       : null,
     closedAt: round.closedAt,
     winnerItemId: round.winnerItem?.toString() ?? null,
+    gameSessionId: round.gameSession?.toString() ?? null,
   };
 }
 
@@ -206,13 +208,14 @@ async function finishRound({ groupId, userId, roundId, winnerItemId, cancel }) {
       );
     }
     if (winnerId) {
-      const winner = await QueueItem.updateOne(
-        { _id: winnerId, group: group._id, status: QUEUE_STATUS.VOTING, votingRound: current._id },
-        { $set: { status: QUEUE_STATUS.WAITING_PLAYERS } },
-        { session },
-      );
-      if (winner.modifiedCount !== 1)
-        throw new AppError("VOTING_ROUND_CHANGED", "A votacao mudou. Atualize a pagina.", 409);
+      const chosen = items.find((item) => item.id === winnerId);
+      const gameSession = await createSessionFromDecision({
+        item: chosen,
+        userId,
+        votingRoundId: current._id,
+        session,
+      });
+      current.gameSession = gameSession._id;
     }
     current.status = cancel ? "CANCELLED" : "CLOSED";
     current.winnerItem = winnerId;

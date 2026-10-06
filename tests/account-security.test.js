@@ -9,6 +9,8 @@ import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import Game from "../src/models/Game.js";
 import QueueItem from "../src/models/QueueItem.js";
+import GameSession from "../src/models/GameSession.js";
+import { createTestGameSession } from "./support/game-session.js";
 import Vote from "../src/models/Vote.js";
 import { sendAccountEmail } from "../src/modules/auth/mail.service.js";
 import { login as createSession } from "../src/modules/auth/auth.service.js";
@@ -31,6 +33,7 @@ integration("account security", () => {
     vi.clearAllMocks();
     await Vote.deleteMany({});
     await QueueItem.deleteMany({});
+    await GameSession.deleteMany({});
     await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
@@ -254,7 +257,7 @@ integration("account security", () => {
       platforms: ["PC"],
       createdBy: ownerUser._id,
     });
-    const item = await QueueItem.create({
+    const item = await createTestGameSession({
       group: groupId,
       game: game._id,
       suggestedBy: ownerUser._id,
@@ -263,7 +266,7 @@ integration("account security", () => {
       readyUsers: [memberUser._id],
       voteCount: 1,
     });
-    await Vote.create({ queueItem: item._id, user: memberUser._id });
+    await Vote.create({ queueItem: item.sourceQueueItem, user: memberUser._id });
 
     const deactivated = await request(app)
       .post("/api/v1/profile/deactivate")
@@ -273,12 +276,12 @@ integration("account security", () => {
     expect((await GroupMember.findOne({ group: groupId, user: memberUser._id })).status).toBe(
       "INACTIVE",
     );
-    const updatedItem = await QueueItem.findById(item._id);
+    const updatedItem = await GameSession.findById(item._id);
     expect(updatedItem.participants).toHaveLength(0);
     expect(updatedItem.readyUsers).toHaveLength(0);
-    expect(updatedItem.status).toBe("WAITING_PLAYERS");
-    expect(updatedItem.voteCount).toBe(0);
-    expect(await Vote.countDocuments({ queueItem: item._id })).toBe(0);
+    expect(updatedItem.status).toBe("DRAFT");
+    expect(updatedItem.voteCount).toBe(1);
+    expect(await Vote.countDocuments({ queueItem: item.sourceQueueItem })).toBe(1);
     expect((await Group.findById(groupId)).isActive).toBe(true);
   });
 });

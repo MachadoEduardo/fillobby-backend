@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACTIVE_QUEUE_STATUSES, QUEUE_STATUS } from "./queue.constants.js";
+import { ACTIVE_QUEUE_STATUSES } from "./queue.constants.js";
 
 const PLATFORMS = ["PC", "PlayStation", "Xbox", "Switch"];
 const SORTS = ["votes_desc", "created_asc", "updated_desc"];
@@ -61,66 +61,6 @@ export const listQueueSchema = z.object({
 
 export const queueItemParamSchema = z.object({
   body: z.object({}).default({}),
-  params: itemParams,
-  query: emptyQuery,
-});
-
-export const transitionQueueSchema = z.object({
-  body: z
-    .object({
-      status: z.enum([QUEUE_STATUS.VOTING, QUEUE_STATUS.PLAYING, QUEUE_STATUS.COMPLETED], {
-        error: "Status solicitado invalido.",
-      }),
-    })
-    .strict(),
-  params: itemParams,
-  query: emptyQuery,
-});
-
-export const selectParticipantsSchema = z.object({
-  body: z
-    .object({
-      participantIds: z
-        .array(objectId("Identificador do participante"))
-        .min(1, "Informe ao menos um participante.")
-        .superRefine((values, context) => {
-          if (new Set(values).size !== values.length) {
-            context.addIssue({
-              code: "custom",
-              message: "Informe participantes sem duplicatas.",
-            });
-          }
-        }),
-    })
-    .strict(),
-  params: itemParams,
-  query: emptyQuery,
-});
-
-export const readinessSchema = z.object({
-  body: z.object({}).strict().default({}),
-  params: itemParams,
-  query: emptyQuery,
-});
-
-export const selfEnrollmentSchema = z.object({
-  body: z.object({ enabled: z.boolean() }).strict(),
-  params: itemParams,
-  query: emptyQuery,
-});
-
-export const adjustParticipantsSchema = z.object({
-  body: z
-    .object({
-      addIds: z.array(objectId("Identificador do participante")),
-      removeIds: z.array(objectId("Identificador do participante")),
-    })
-    .strict()
-    .superRefine((value, context) => {
-      const ids = [...value.addIds, ...value.removeIds];
-      if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length)
-        context.addIssue({ code: "custom", message: "Nao repita participantes." });
-    }),
   params: itemParams,
   query: emptyQuery,
 });

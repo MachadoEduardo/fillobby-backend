@@ -205,7 +205,7 @@ integration("votes integration", () => {
     });
     voting.item.voteCount = 1;
     await voting.item.save();
-    voting.item.status = "WAITING_PLAYERS";
+    voting.item.status = "SELECTED";
     await voting.item.save();
     const removeResponse = await request(app)
       .delete(`${votesPath(voting.group._id, voting.item._id)}/me`)

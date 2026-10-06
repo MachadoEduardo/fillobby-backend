@@ -31,13 +31,8 @@ export function serializeQueueItem(item, { viewerHasVoted = false } = {}) {
     suggestedBy: serializeUserSummary(suggestedBy),
     status: item.status,
     voteCount: item.voteCount,
-    selfEnrollmentEnabled: item.selfEnrollmentEnabled ?? false,
     votingRoundId: item.votingRound?.toString() ?? null,
     viewerHasVoted,
-    participantIds: item.participants.map(referenceId),
-    participants: item.participants.map(serializeUserSummary),
-    readyUserIds: item.readyUsers.map(referenceId),
-    completedAt: item.completedAt,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

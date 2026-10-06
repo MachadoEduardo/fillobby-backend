@@ -7,6 +7,7 @@ import AccountToken from "../../models/AccountToken.js";
 import GroupMember from "../../models/GroupMember.js";
 import Game from "../../models/Game.js";
 import QueueItem from "../../models/QueueItem.js";
+import GameSession from "../../models/GameSession.js";
 import Vote from "../../models/Vote.js";
 import env from "../../config/env.js";
 import { serializeUser } from "../auth/auth.service.js";
@@ -91,16 +92,23 @@ async function requirePassword(userId, password) {
 
 export async function exportAccount({ user, password }) {
   const current = await requirePassword(user._id, password);
-  const [memberships, games, suggestions, votes, avatar] = await Promise.all([
+  const [memberships, games, suggestions, votes, avatar, gameSessions] = await Promise.all([
     GroupMember.find({ user: user._id }).select("group role status joinedAt").lean(),
     Game.find({ createdBy: user._id })
       .select("title platforms maxPlayers createdAt isActive")
       .lean(),
-    QueueItem.find({ suggestedBy: user._id })
-      .select("group game status createdAt completedAt")
-      .lean(),
+    QueueItem.find({ suggestedBy: user._id }).select("group game status createdAt").lean(),
     Vote.find({ user: user._id }).select("queueItem createdAt").lean(),
     UserAvatar.findOne({ user: user._id }).lean(),
+    GameSession.find({
+      $or: [
+        { createdBy: user._id },
+        { participants: user._id },
+        { "participantSnapshot.id": user._id },
+      ],
+    })
+      .select("group game gameSnapshot status startedAt endedAt cancelledAt createdAt")
+      .lean(),
   ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -119,13 +127,22 @@ export async function exportAccount({ user, password }) {
       createdAt,
       isActive,
     })),
-    suggestions: suggestions.map(({ _id, group, game, status, createdAt, completedAt }) => ({
+    suggestions: suggestions.map(({ _id, group, game, status, createdAt }) => ({
       id: _id.toString(),
       groupId: group.toString(),
       gameId: game.toString(),
       status,
       createdAt,
-      completedAt,
+    })),
+    gameSessions: gameSessions.map((item) => ({
+      id: item._id.toString(),
+      groupId: item.group.toString(),
+      gameId: item.game.toString(),
+      gameTitle: item.gameSnapshot.title,
+      status: item.status,
+      startedAt: item.startedAt,
+      endedAt: item.endedAt,
+      cancelledAt: item.cancelledAt,
     })),
     votes: votes.map(({ queueItem, createdAt }) => ({
       queueItemId: queueItem.toString(),
