@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      companion_ref:
+        description: Branch ou SHA do repositório irmão para validar uma mudança coordenada
+        required: false
+        default: main
+        type: string
 
 permissions:
   contents: read
@@ -72,11 +79,11 @@ jobs:
         with:
           path: fillobby-backend
 
-      - name: Checkout frontend main
+      - name: Checkout frontend companion
         uses: actions/checkout@v4
         with:
           repository: MachadoEduardo/fillobby-frontend
-          ref: main
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.companion_ref || 'main' }}
           path: fillobby-frontend
 
       - uses: actions/setup-node@v4
