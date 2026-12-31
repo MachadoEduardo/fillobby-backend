@@ -92,27 +92,36 @@ export async function login({ email, password }) {
   return { token: accessToken(user._id, session._id), refreshToken, user: serializeUser(user) };
 }
 
+async function rejectRefreshToken(tokenHash) {
+  await Session.updateOne(
+    { previousRefreshHash: tokenHash, revokedAt: null },
+    { $set: { revokedAt: new Date() } },
+  );
+  throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
+}
+
 export async function refresh(refreshToken) {
   if (!refreshToken) throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
   const tokenHash = hashToken(refreshToken);
-  const nextRefreshToken = randomToken();
-  const session = await Session.findOneAndUpdate(
-    { refreshHash: tokenHash, revokedAt: null, expiresAt: { $gt: new Date() } },
-    { $set: { refreshHash: hashToken(nextRefreshToken), previousRefreshHash: tokenHash } },
-    { returnDocument: "after" },
-  );
-  if (!session) {
-    await Session.updateOne(
-      { previousRefreshHash: tokenHash, revokedAt: null },
-      { $set: { revokedAt: new Date() } },
-    );
-    throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
-  }
+  const activeSession = {
+    refreshHash: tokenHash,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() },
+  };
+  const session = await Session.findOne(activeSession);
+  if (!session) return rejectRefreshToken(tokenHash);
   const user = await User.findOne({ _id: session.user, isActive: true });
   if (!user) {
     await logout(session._id);
     throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
   }
+
+  // Rotate last: failing after the rotation would leave the client with a token that counts as reused.
+  const nextRefreshToken = randomToken();
+  const rotated = await Session.findOneAndUpdate(activeSession, {
+    $set: { refreshHash: hashToken(nextRefreshToken), previousRefreshHash: tokenHash },
+  });
+  if (!rotated) return rejectRefreshToken(tokenHash);
   return {
     token: accessToken(user._id, session._id),
     refreshToken: nextRefreshToken,
