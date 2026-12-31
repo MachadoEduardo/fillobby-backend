@@ -1,6 +1,9 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import authMiddleware from "../../middlewares/auth.middleware.js";
+import { createRateLimitHandler } from "../../middlewares/rate-limit-handler.js";
 import { validate } from "../../middlewares/validation.middleware.js";
+import { clientIpKey } from "../auth/client-ip.js";
 import * as controller from "./groups.controller.js";
 import {
   createGroupSchema,
@@ -8,13 +11,32 @@ import {
   groupParamSchema,
   updateGroupSchema,
   joinGroupSchema,
+  inviteParamSchema,
   listMembersSchema,
   memberParamSchema,
   roleSchema,
   transferSchema,
 } from "./groups.validation.js";
 
+const inviteLookupLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  keyGenerator: clientIpKey,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: createRateLimitHandler(
+    "Muitas consultas de convite. Aguarde alguns minutos e tente novamente.",
+  ),
+});
+
 const router = Router();
+// Público: quem recebe o convite vê o nome do grupo antes de ter conta.
+router.get(
+  "/invites/:inviteCode",
+  inviteLookupLimiter,
+  validate(inviteParamSchema),
+  controller.invite,
+);
 router.use(authMiddleware);
 router.post("/", validate(createGroupSchema), controller.create);
 router.get("/", validate(listGroupsSchema), controller.list);

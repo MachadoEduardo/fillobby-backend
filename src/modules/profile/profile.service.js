@@ -46,6 +46,12 @@ export async function updatePreferences({ user, preferredPlatforms }) {
   return serializeUser(user);
 }
 
+export async function updateSticker({ user, sticker }) {
+  user.sticker = sticker;
+  await user.save();
+  return serializeUser(user);
+}
+
 export async function changePassword({ user, currentPassword, newPassword }) {
   const currentUser = await User.findById(user._id).select("+passwordHash");
   if (!currentUser || !currentUser.isActive)

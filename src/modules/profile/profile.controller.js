@@ -63,6 +63,18 @@ export async function updatePreferences(req, res, next) {
   }
 }
 
+export async function updateSticker(req, res, next) {
+  try {
+    const data = await profileService.updateSticker({
+      user: req.user,
+      sticker: req.body.sticker,
+    });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function uploadAvatar(req, res, next) {
   try {
     const data = await profileService.uploadAvatar({

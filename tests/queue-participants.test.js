@@ -128,11 +128,13 @@ integration("game session participants and readiness integration", () => {
         id: first.user._id.toString(),
         name: "First Player",
         avatarUrl: null,
+        sticker: expect.any(String),
       },
       {
         id: second.user._id.toString(),
         name: "Second Player",
         avatarUrl: null,
+        sticker: expect.any(String),
       },
     ]);
     expect(response.body.data.readyUserIds).toEqual([]);

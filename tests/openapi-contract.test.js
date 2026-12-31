@@ -126,6 +126,11 @@ integration("OpenAPI central flow contract", () => {
       .send({ inviteCode: group.body.data.inviteCode });
     expect(repeatedJoin.status).toBe(200);
     assertResponse("post", "/api/v1/groups/join", repeatedJoin);
+    const invitePath = "/api/v1/groups/invites/{inviteCode}";
+    const invite = await request(app).get(`/api/v1/groups/invites/${group.body.data.inviteCode}`);
+    assertResponse("get", invitePath, invite);
+    const unknownInvite = await request(app).get("/api/v1/groups/invites/INEXISTENTE");
+    assertResponse("get", invitePath, unknownInvite);
     const groups = await request(app).get("/api/v1/groups").set("Authorization", authorization);
     assertResponse("get", "/api/v1/groups", groups);
     const game = await request(app)

@@ -5,6 +5,7 @@ import User from "../../models/User.js";
 import QueueItem from "../../models/QueueItem.js";
 import GameSession from "../../models/GameSession.js";
 import AppError from "../../shared/errors/AppError.js";
+import { resolveSticker } from "../../shared/stickers.js";
 import { getActiveGroupContext } from "../groups/groups.service.js";
 import { serializeGameSession } from "./game-sessions.serializer.js";
 import { participationUpdate, readinessStatusUpdate } from "./game-sessions.participation.js";
@@ -14,7 +15,7 @@ function id(value) {
   return value?.toString();
 }
 async function serializeSessionForViewer(item) {
-  if (!item.participantsFrozen) await item.populate("participants", "name avatarUrl");
+  if (!item.participantsFrozen) await item.populate("participants", "name avatarUrl sticker");
   return serializeGameSession(item);
 }
 function requireAdmin(membership) {
@@ -196,7 +197,7 @@ export async function startGameSession({ groupId, userId, sessionId }) {
         409,
       );
     const people = await User.find({ _id: { $in: item.participants }, isActive: true })
-      .select("name avatarUrl")
+      .select("name avatarUrl sticker")
       .session(session);
     const members = await GroupMember.countDocuments({
       group: group._id,
@@ -225,6 +226,7 @@ export async function startGameSession({ groupId, userId, sessionId }) {
       id: person._id,
       name: person.name,
       avatarUrl: person.avatarUrl ?? null,
+      sticker: resolveSticker(person.sticker, person._id),
     }));
     await item.save({ session });
     return item;
@@ -248,12 +250,13 @@ export async function finishGameSession({ groupId, userId, sessionId, cancel }) 
     const wasPlaying = item.status === "PLAYING";
     if (!item.participantsFrozen) {
       const people = await User.find({ _id: { $in: item.participants } })
-        .select("name avatarUrl")
+        .select("name avatarUrl sticker")
         .session(session);
       item.participantSnapshot = people.map((person) => ({
         id: person._id,
         name: person.name,
         avatarUrl: person.avatarUrl ?? null,
+        sticker: resolveSticker(person.sticker, person._id),
       }));
       item.participantsFrozen = true;
     }

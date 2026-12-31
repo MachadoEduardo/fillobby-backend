@@ -63,17 +63,21 @@ export const updateGroupSchema = z.object({
   query: emptyQuery,
 });
 
+const inviteCode = z
+  .string({ error: "Codigo de convite e obrigatorio." })
+  .trim()
+  .min(1, "Codigo de convite e obrigatorio.")
+  .max(32, "Codigo de convite deve ter no maximo 32 caracteres.");
+
 export const joinGroupSchema = z.object({
-  body: z
-    .object({
-      inviteCode: z
-        .string({ error: "Codigo de convite e obrigatorio." })
-        .trim()
-        .min(1, "Codigo de convite e obrigatorio.")
-        .max(32, "Codigo de convite deve ter no maximo 32 caracteres."),
-    })
-    .strict(),
+  body: z.object({ inviteCode }).strict(),
   params: z.object({}),
+  query: emptyQuery,
+});
+
+export const inviteParamSchema = z.object({
+  body: z.object({}).default({}),
+  params: z.object({ inviteCode }),
   query: emptyQuery,
 });
 

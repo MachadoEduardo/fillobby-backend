@@ -168,6 +168,24 @@ integration("game sessions", () => {
     expect(joined.body.data.participantIds).toEqual([c.member.id]);
   });
 
+  it("denies enrollment to someone outside the group", async () => {
+    const c = await context();
+    const created = await request(app).post(c.path).set(c.auth).send({ queueItemId: c.item.id });
+    const outsider = await User.create({
+      name: "Outsider",
+      email: "outsider@example.com",
+      passwordHash: "x",
+    });
+
+    const denied = await request(app)
+      .post(`${c.path}/${created.body.data.id}/participants/me`)
+      .set({ Authorization: `Bearer ${await createTestAccessToken(outsider._id)}` })
+      .send({});
+
+    expect(denied.status).toBe(404);
+    expect(denied.body.error.code).toBe("GROUP_NOT_FOUND");
+  });
+
   it("lets an admin close the enrollment of a new session", async () => {
     const c = await context();
     const created = await request(app).post(c.path).set(c.auth).send({ queueItemId: c.item.id });

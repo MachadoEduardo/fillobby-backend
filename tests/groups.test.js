@@ -94,6 +94,31 @@ integration("groups integration", () => {
     expect(detail.body.data.inviteCode).toBeUndefined();
   });
 
+  it("shows only the group name to someone who opens the invite without an account", async () => {
+    const owner = await register("Owner User", "owner@example.com");
+    const created = await request(app)
+      .post("/api/v1/groups")
+      .set("Authorization", `Bearer ${owner.token}`)
+      .send({ name: "Noite da galera", description: "Só para quem é do grupo" });
+    const { id, inviteCode } = created.body.data;
+
+    const invite = await request(app).get(`/api/v1/groups/invites/${inviteCode.toLowerCase()}`);
+    expect(invite.status).toBe(200);
+    expect(invite.body.data).toEqual({ groupName: "Noite da galera" });
+
+    await request(app)
+      .post(`/api/v1/groups/${id}/regenerate-invite`)
+      .set("Authorization", `Bearer ${owner.token}`);
+    const renewed = await request(app).get(`/api/v1/groups/invites/${inviteCode}`);
+    expect(renewed.status).toBe(404);
+    expect(renewed.body.error.code).toBe("INVITE_NOT_FOUND");
+
+    const { inviteCode: currentCode } = await Group.findById(id);
+    await Group.updateOne({ _id: id }, { isActive: false });
+    const deleted = await request(app).get(`/api/v1/groups/invites/${currentCode}`);
+    expect(deleted.status).toBe(404);
+  });
+
   it("returns the group without duplicating membership when an active member follows the invite", async () => {
     const owner = await register("Owner User", "owner@example.com");
     const created = await request(app)

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import QueueItem from "../../models/QueueItem.js";
 import Vote from "../../models/Vote.js";
 import AppError from "../../shared/errors/AppError.js";
+import { resolveSticker } from "../../shared/stickers.js";
 import { getActiveGroupContext } from "../groups/groups.service.js";
 import { QUEUE_STATUS } from "../queue/queue.constants.js";
 
@@ -48,6 +49,7 @@ function serializeVote(vote) {
       id: (user._id ?? user).toString(),
       name: user.name,
       avatarUrl: user.avatarUrl ?? null,
+      sticker: resolveSticker(user.sticker, user._id ?? user),
     },
     createdAt: vote.createdAt,
   };
@@ -79,7 +81,7 @@ export async function createVote({ groupId, itemId, userId }) {
     throw error;
   }
 
-  const vote = await Vote.findById(result.voteId).populate("user", "name avatarUrl");
+  const vote = await Vote.findById(result.voteId).populate("user", "name avatarUrl sticker");
   return { vote: serializeVote(vote), voteCount: result.voteCount };
 }
 
@@ -127,7 +129,7 @@ export async function listVotes({ groupId, itemId, userId, page, limit }) {
   const [total, votes] = await Promise.all([
     Vote.countDocuments(filter),
     Vote.find(filter)
-      .populate("user", "name avatarUrl")
+      .populate("user", "name avatarUrl sticker")
       .sort({ createdAt: 1, _id: 1 })
       .skip((page - 1) * limit)
       .limit(limit),

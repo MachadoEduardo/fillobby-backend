@@ -16,12 +16,14 @@ describe("auth contract", () => {
       email: "ana@email.com",
       passwordHash: "secret",
       avatarUrl: null,
+      sticker: "wizard",
     };
     expect(serializeUser(user)).toEqual({
       id: user._id,
       name: "Ana",
       email: "ana@email.com",
       avatarUrl: null,
+      sticker: "wizard",
       preferredPlatforms: [],
       emailVerified: false,
     });

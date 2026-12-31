@@ -216,6 +216,29 @@ integration("games integration", () => {
     });
   });
 
+  it("finds by search the same title that registration rejects as duplicate", async () => {
+    const { user, token } = await createAuthenticatedUser("Game Author", "author@example.com");
+    await Game.create({
+      title: "It Takes Two",
+      normalizedTitle: "it takes two",
+      platforms: ["PC"],
+      createdBy: user._id,
+    });
+    const title = "it takes  TWO";
+
+    const duplicate = await request(app)
+      .post("/api/v1/games")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ title, platforms: ["PC"] });
+    const found = await request(app)
+      .get("/api/v1/games")
+      .query({ search: title })
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(duplicate.status).toBe(409);
+    expect(found.body.data.games.map((game) => game.title)).toEqual(["It Takes Two"]);
+  });
+
   it("returns details only for active games and validates ids", async () => {
     const { user, token } = await createAuthenticatedUser("Game Author", "author@example.com");
     const game = await Game.create({

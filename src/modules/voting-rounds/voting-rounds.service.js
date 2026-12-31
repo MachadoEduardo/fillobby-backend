@@ -3,6 +3,7 @@ import QueueItem from "../../models/QueueItem.js";
 import Vote from "../../models/Vote.js";
 import VotingRound from "../../models/VotingRound.js";
 import AppError from "../../shared/errors/AppError.js";
+import { resolveSticker } from "../../shared/stickers.js";
 import { getActiveGroupContext } from "../groups/groups.service.js";
 import { QUEUE_STATUS } from "../queue/queue.constants.js";
 import { createSessionFromDecision } from "../game-sessions/game-sessions.service.js";
@@ -31,8 +32,8 @@ async function transaction(work) {
 
 async function serializeRound(round) {
   await round.populate([
-    { path: "startedBy", select: "name avatarUrl" },
-    { path: "closedBy", select: "name avatarUrl" },
+    { path: "startedBy", select: "name avatarUrl sticker" },
+    { path: "closedBy", select: "name avatarUrl sticker" },
   ]);
   const liveItems =
     round.status === "OPEN"
@@ -54,6 +55,7 @@ async function serializeRound(round) {
       id: round.startedBy.id,
       name: round.startedBy.name,
       avatarUrl: round.startedBy.avatarUrl ?? null,
+      sticker: resolveSticker(round.startedBy.sticker, round.startedBy._id),
     },
     startedAt: round.createdAt,
     closedBy: round.closedBy
@@ -61,6 +63,7 @@ async function serializeRound(round) {
           id: round.closedBy.id,
           name: round.closedBy.name,
           avatarUrl: round.closedBy.avatarUrl ?? null,
+          sticker: resolveSticker(round.closedBy.sticker, round.closedBy._id),
         }
       : null,
     closedAt: round.closedAt,

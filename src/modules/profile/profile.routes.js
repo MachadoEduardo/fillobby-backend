@@ -6,6 +6,7 @@ import {
   changePasswordSchema,
   updatePreferencesSchema,
   updateProfileSchema,
+  updateStickerSchema,
   accountActionSchema,
 } from "./profile.validation.js";
 import AppError from "../../shared/errors/AppError.js";
@@ -27,6 +28,7 @@ router.use(authMiddleware);
 router.patch("/", validate(updateProfileSchema), controller.update);
 router.patch("/password", validate(changePasswordSchema), controller.changePassword);
 router.patch("/preferences", validate(updatePreferencesSchema), controller.updatePreferences);
+router.patch("/sticker", validate(updateStickerSchema), controller.updateSticker);
 router.post("/export", validate(accountActionSchema), controller.exportAccount);
 router.post("/deactivate", validate(accountActionSchema), controller.deactivateAccount);
 router.put("/avatar", parseAvatar, controller.uploadAvatar);

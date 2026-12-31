@@ -1,3 +1,5 @@
+import { resolveSticker } from "../../shared/stickers.js";
+
 function referenceId(value) {
   return (value?._id ?? value)?.toString() ?? null;
 }
@@ -8,11 +10,13 @@ export function serializeGameSession(item) {
         id: referenceId(person.id),
         name: person.name,
         avatarUrl: person.avatarUrl ?? null,
+        sticker: resolveSticker(person.sticker, person.id),
       }))
     : item.participants.map((person) => ({
         id: referenceId(person),
         name: person.name ?? "Participante indisponível",
         avatarUrl: person.avatarUrl ?? null,
+        sticker: resolveSticker(person.sticker, referenceId(person)),
       }));
   return {
     id: referenceId(item),
