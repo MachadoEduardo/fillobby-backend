@@ -66,7 +66,7 @@ export async function createGame({ userId, data }) {
 
 export async function listGames({ search, platform, page, limit }) {
   const filter = { isActive: true };
-  if (search) filter.title = { $regex: escapeRegex(search), $options: "i" };
+  if (search) filter.normalizedTitle = { $regex: escapeRegex(normalizeTitle(search)) };
   if (platform) filter.platforms = platform;
 
   const [total, games] = await Promise.all([
