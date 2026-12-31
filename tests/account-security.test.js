@@ -19,6 +19,27 @@ vi.mock("../src/modules/auth/mail.service.js", () => ({
   sendAccountEmail: vi.fn(async () => {}),
 }));
 
+function sessionCookie(response) {
+  return response.headers["set-cookie"][0].split(";")[0];
+}
+
+// Direto pelo serviço: não gasta o limite de logins por IP dos outros testes.
+async function openSession() {
+  const { refreshToken } = await createSession({
+    email: "security@example.com",
+    password: "Password123",
+  });
+  return `fillobby.refresh=${refreshToken}`;
+}
+
+function renew(cookie) {
+  return request(app).post("/api/v1/auth/refresh").set("Cookie", cookie);
+}
+
+async function endRenewalRetryWindow() {
+  await Session.updateMany({}, { $set: { refreshRotatedAt: new Date(Date.now() - 61_000) } });
+}
+
 const integration = process.env.TEST_MONGO_URI ? describe : describe.skip;
 
 integration("account security", () => {
@@ -80,6 +101,71 @@ integration("account security", () => {
     expect(retried.status).toBe(200);
   });
 
+  it("keeps the session when the renewal response never reaches the browser", async () => {
+    await register();
+    const oldCookie = await openSession();
+    const lost = await renew(oldCookie);
+
+    const retried = await renew(oldCookie);
+
+    expect(retried.status).toBe(200);
+    expect(sessionCookie(retried)).toBe(sessionCookie(lost));
+    expect((await renew(sessionCookie(retried))).status).toBe(200);
+  });
+
+  it("gives simultaneous renewals the same session", async () => {
+    await register();
+    const oldCookie = await openSession();
+
+    const renewals = await Promise.all([1, 2, 3, 4].map(() => renew(oldCookie)));
+
+    expect(renewals.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    expect(new Set(renewals.map(sessionCookie)).size).toBe(1);
+    expect((await renew(sessionCookie(renewals[0]))).status).toBe(200);
+  });
+
+  it("does not extend the retry window at each retry", async () => {
+    await register();
+    const oldCookie = await openSession();
+    await renew(oldCookie);
+    const { refreshRotatedAt } = await Session.findOne().lean();
+    expect(refreshRotatedAt).toBeInstanceOf(Date);
+
+    await renew(oldCookie);
+
+    expect((await Session.findOne().lean()).refreshRotatedAt).toEqual(refreshRotatedAt);
+  });
+
+  it("does not accept a retry once the new token was already used", async () => {
+    await register();
+    const oldCookie = await openSession();
+    const renewed = await renew(oldCookie);
+    const latest = await renew(sessionCookie(renewed));
+
+    expect((await renew(oldCookie)).status).toBe(401);
+    expect((await renew(sessionCookie(latest))).status).toBe(200);
+  });
+
+  it("does not accept a retry for a session rotated before the retry window existed", async () => {
+    await register();
+    const oldCookie = await openSession();
+    await renew(oldCookie);
+    await Session.updateMany({}, { $unset: { refreshRotatedAt: 1 } });
+
+    expect((await renew(oldCookie)).status).toBe(401);
+  });
+
+  it("does not accept a retry after logout", async () => {
+    await register();
+    const oldCookie = await openSession();
+    const renewed = await renew(oldCookie);
+    await request(app)
+      .post("/api/v1/auth/logout")
+      .set("Authorization", `Bearer ${renewed.body.data.token}`);
+
+    expect((await renew(oldCookie)).status).toBe(401);
+  });
+
   it("rotates the refresh cookie and revokes a reused token", async () => {
     await register();
     const first = await login();
@@ -101,6 +187,7 @@ integration("account security", () => {
     const newCookie = refreshed.headers["set-cookie"][0].split(";")[0];
     expect(newCookie).not.toBe(oldCookie);
 
+    await endRenewalRetryWindow();
     const reused = await request(app).post("/api/v1/auth/refresh").set("Cookie", oldCookie);
     expect(reused.status).toBe(401);
     expect((await request(app).post("/api/v1/auth/refresh").set("Cookie", newCookie)).status).toBe(
