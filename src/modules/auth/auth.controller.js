@@ -1,4 +1,5 @@
 import * as authService from "./auth.service.js";
+import AppError from "../../shared/errors/AppError.js";
 
 const COOKIE_NAME = "fillobby.refresh";
 const COOKIE_PATH = "/api/v1/auth";
@@ -57,7 +58,8 @@ export async function refresh(req, res, next) {
     setRefreshCookie(res, result.refreshToken);
     return res.status(200).json({ success: true, data: publicSession(result) });
   } catch (error) {
-    clearRefreshCookie(res);
+    const isSessionInvalid = error instanceof AppError && error.statusCode === 401;
+    if (isSessionInvalid) clearRefreshCookie(res);
     return next(error);
   }
 }

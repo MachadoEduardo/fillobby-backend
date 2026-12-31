@@ -1,6 +1,7 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import * as controller from "./auth.controller.js";
+import { clientIpKey } from "./client-ip.js";
 import {
   registerSchema,
   loginSchema,
@@ -34,6 +35,7 @@ function createRateLimitHandler(message) {
 const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: env.authRegisterRateLimit,
+  keyGenerator: clientIpKey,
   standardHeaders: true,
   legacyHeaders: false,
   handler: createRateLimitHandler("Limite de cadastros atingido. Tente novamente mais tarde."),
@@ -43,6 +45,7 @@ function accountActionLimiter(message) {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: env.authLoginRateLimit,
+    keyGenerator: clientIpKey,
     standardHeaders: true,
     legacyHeaders: false,
     handler: createRateLimitHandler(message),
@@ -58,6 +61,7 @@ const sensitiveActionLimiter = () =>
 const refreshLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 120,
+  keyGenerator: clientIpKey,
   standardHeaders: true,
   legacyHeaders: false,
   handler: createRateLimitHandler(

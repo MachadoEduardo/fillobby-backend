@@ -87,9 +87,9 @@ integration("game sessions", () => {
     expect(
       (
         await request(app)
-          .put(`${path}/participants`)
+          .patch(`${path}/participants`)
           .set(c.auth)
-          .send({ participantIds: [c.member.id] })
+          .send({ addIds: [c.member.id], removeIds: [] })
       ).status,
     ).toBe(200);
     expect((await request(app).post(`${path}/ready`).set(c.memberAuth)).body.data.status).toBe(
@@ -141,6 +141,43 @@ integration("game sessions", () => {
       votingRoundId: round.id,
       status: "DRAFT",
     });
+  });
+
+  it("lets members join right after the voting closes, without pre-enrolling anyone", async () => {
+    const c = await context();
+    const round = await VotingRound.create({
+      group: c.group._id,
+      startedBy: c.owner._id,
+      candidates: [{ item: c.item._id, gameTitle: c.game.title }],
+    });
+    await QueueItem.updateOne({ _id: c.item._id }, { votingRound: round._id });
+    await request(app)
+      .post(`/api/v1/groups/${c.group.id}/voting-rounds/${round.id}/close`)
+      .set(c.auth)
+      .send({});
+    const list = await request(app).get(c.path).set(c.memberAuth);
+    const [created] = list.body.data.gameSessions;
+    expect(created).toMatchObject({ selfEnrollmentEnabled: true, participantIds: [] });
+
+    const joined = await request(app)
+      .post(`${c.path}/${created.id}/participants/me`)
+      .set(c.memberAuth)
+      .send({});
+
+    expect(joined.status).toBe(200);
+    expect(joined.body.data.participantIds).toEqual([c.member.id]);
+  });
+
+  it("lets an admin close the enrollment of a new session", async () => {
+    const c = await context();
+    const created = await request(app).post(c.path).set(c.auth).send({ queueItemId: c.item.id });
+    const path = `${c.path}/${created.body.data.id}`;
+    await request(app).patch(`${path}/self-enrollment`).set(c.auth).send({ enabled: false });
+
+    const joined = await request(app).post(`${path}/participants/me`).set(c.memberAuth).send({});
+
+    expect(joined.status).toBe(409);
+    expect(joined.body.error.code).toBe("QUEUE_SELF_ENROLLMENT_DISABLED");
   });
 
   it("freezes cancelled participation, releases the game and keeps cancellation out of history", async () => {

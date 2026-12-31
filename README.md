@@ -16,6 +16,17 @@ A API fica em `http://localhost:3000` por padrão. O contrato dos endpoints, par
 
 Para recuperação de senha e verificação de e-mail, configure `RESEND_API_KEY` com uma chave real do Resend (substitua `re_xxxxxxxxx` do exemplo) e `MAIL_FROM`. Em testes iniciais, pode usar `MAIL_FROM=onboarding@resend.dev`, mas esse remetente só pode enviar para o endereço da própria conta Resend. Para enviar a outros usuários, verifique um domínio no Resend e use um remetente desse domínio. Configure `APP_PUBLIC_URL` com a URL pública do frontend, para gerar os links. Em produção, a chave e o remetente são obrigatórios. Os access tokens duram 15 minutos; as sessões são renovadas por cookie HttpOnly durante até 30 dias. Ao implantar a mudança, usuários com JWT antigo precisarão entrar novamente.
 
+Os limites de tentativas são contados por IP. Como o navegador chega à API pelo proxy do frontend, configure `PROXY_SECRET` com o mesmo valor aleatório longo nos dois serviços (por exemplo, gerado com `openssl rand -hex 32`): a API só aceita o IP informado pelo proxy quando o segredo confere. Sem ele, todos os usuários dividem o mesmo limite. Não usamos `trust proxy` porque a API também aceita acesso direto e, com caminhos de tamanhos diferentes, o cliente poderia forjar o IP.
+
+## Verificação de saúde
+
+`GET /health` consulta o banco e responde 200 ou, com o banco fora do ar, 503 em até 3 segundos. Em produção:
+
+- no Render, em **Settings > Health Checks**, use o caminho `/health`: após 60 segundos de falhas seguidas, o Render reinicia o serviço e notifica conforme as configurações da conta;
+- em um monitor externo, use a URL pública com `/health`, para ser avisado mesmo se o próprio Render falhar. As consultas frequentes também mantêm o plano gratuito acordado, consumindo as 750 horas mensais do workspace.
+
+A rota `/` só indica que o processo está no ar.
+
 ## Solução completa com Docker
 
 Mantenha `fillobby-backend` e `fillobby-frontend` como diretórios irmãos. A partir deste diretório:

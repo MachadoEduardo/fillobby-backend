@@ -86,6 +86,7 @@ export async function createSessionFromDecision({ item, userId, votingRoundId = 
         sourceQueueItem: item._id,
         votingRound: votingRoundId,
         createdBy: userId,
+        selfEnrollmentEnabled: true,
         voteCount: item.voteCount,
         gameSnapshot: {
           title: game.title,

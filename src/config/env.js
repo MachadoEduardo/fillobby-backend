@@ -12,6 +12,10 @@ if (isProduction && (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM)) {
   throw new Error("RESEND_API_KEY e MAIL_FROM devem ser configurados em producao");
 }
 
+if (isProduction && !process.env.PROXY_SECRET) {
+  console.warn("PROXY_SECRET ausente: o limite por IP sera compartilhado por todos os usuarios.");
+}
+
 const env = {
   port: process.env.PORT || 3000,
   mongoUri: process.env.MONGO_URI,
@@ -21,6 +25,7 @@ const env = {
   authRegisterRateLimit: Number(process.env.AUTH_REGISTER_RATE_LIMIT || 5),
   authLoginRateLimit: Number(process.env.AUTH_LOGIN_RATE_LIMIT || 10),
   nodeEnv: process.env.NODE_ENV || "development",
+  proxySecret: process.env.PROXY_SECRET || "",
   frontendUrl: process.env.FRONTEND_URL || "",
   resendApiKey: process.env.RESEND_API_KEY || "",
   mailFrom: process.env.MAIL_FROM || "",
