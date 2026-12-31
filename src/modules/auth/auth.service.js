@@ -12,6 +12,7 @@ import { sendAccountEmail } from "./mail.service.js";
 
 const REFRESH_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 // Se a resposta da renovacao se perder (rede, pagina recarregada), o navegador repete o token antigo.
+// Aceitar a repeticao evita derrubar o login; em troca, um token antigo roubado vale por mais 60 s.
 const REFRESH_RETRY_WINDOW_MS = 60 * 1000;
 const ACCOUNT_TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
@@ -112,12 +113,14 @@ async function rejectRefreshToken(tokenHash) {
 export async function refresh(refreshToken) {
   if (!refreshToken) throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
   const tokenHash = hashToken(refreshToken);
+  const renewedToken = nextRefreshToken(refreshToken);
+  const renewedHash = hashToken(renewedToken);
   const now = new Date();
   const usable = { revokedAt: null, expiresAt: { $gt: now } };
   const current = { ...usable, refreshHash: tokenHash };
   const justRotated = {
     ...usable,
-    previousRefreshHash: tokenHash,
+    refreshHash: renewedHash,
     refreshRotatedAt: { $gt: new Date(now.getTime() - REFRESH_RETRY_WINDOW_MS) },
   };
   const session = (await Session.findOne(current)) ?? (await Session.findOne(justRotated));
@@ -129,10 +132,9 @@ export async function refresh(refreshToken) {
   }
 
   // Rotate last: failing after the rotation would leave the client with a token that counts as reused.
-  const renewedToken = nextRefreshToken(refreshToken);
   const rotated = await Session.findOneAndUpdate(current, {
     $set: {
-      refreshHash: hashToken(renewedToken),
+      refreshHash: renewedHash,
       previousRefreshHash: tokenHash,
       refreshRotatedAt: now,
     },

@@ -136,6 +136,25 @@ integration("account security", () => {
     expect((await Session.findOne().lean()).refreshRotatedAt).toEqual(refreshRotatedAt);
   });
 
+  it("does not accept a retry once the new token was already used", async () => {
+    await register();
+    const oldCookie = await openSession();
+    const renewed = await renew(oldCookie);
+    const latest = await renew(sessionCookie(renewed));
+
+    expect((await renew(oldCookie)).status).toBe(401);
+    expect((await renew(sessionCookie(latest))).status).toBe(200);
+  });
+
+  it("does not accept a retry for a session rotated before the retry window existed", async () => {
+    await register();
+    const oldCookie = await openSession();
+    await renew(oldCookie);
+    await Session.updateMany({}, { $unset: { refreshRotatedAt: 1 } });
+
+    expect((await renew(oldCookie)).status).toBe(401);
+  });
+
   it("does not accept a retry after logout", async () => {
     await register();
     const oldCookie = await openSession();
