@@ -4,7 +4,7 @@ API REST do Fillobby, aplicação para grupos de amigos escolherem jogos e organ
 
 ## Requisitos e configuração
 
-Use Node.js 24.21.0 e npm 11.19.0 (veja `.nvmrc` e `package.json`). Para desenvolvimento nativo, tenha um MongoDB com replica set: as operações entre coleções usam transações. Copie `.env.example` para `.env` e ajuste `MONGO_URI`, `JWT_SECRET` e `FRONTEND_URL`. Para os testes de integração, configure `TEST_MONGO_URI` com um banco **isolado**, também em replica set. Não versione o `.env`.
+Use Node.js 24.21.0 e npm 11.19.0 (veja `.nvmrc` e `package.json`). Para desenvolvimento nativo, tenha um MongoDB com replica set: as operações entre coleções usam transações. Copie `.env.example` para `.env` e ajuste `MONGO_URI`, `JWT_SECRET` e `FRONTEND_URL`. Não versione o `.env`. Para os testes de integração, veja [Banco de testes](#banco-de-testes).
 
 ```bash
 nvm use
@@ -50,8 +50,45 @@ O Compose lê `RESEND_API_KEY` e `MAIL_FROM` do `.env` deste diretório; após a
 | `npm test` | Executa testes unitários e de integração; estes exigem `TEST_MONGO_URI` |
 | `npm run test:ci` | Exige `TEST_MONGO_URI` e impede integrações ignoradas |
 
-Com o Compose ativo, rode os testes de integração sem configurar MongoDB no host com `docker compose exec backend npm run test:ci`. Os testes E2E com Playwright ficam no frontend; seu README descreve como iniciar o ambiente isolado e executá-los.
+Os testes E2E com Playwright ficam no frontend; seu README descreve como iniciar o ambiente isolado e executá-los.
+
+### Banco de testes
+
+Os testes de integração **apagam coleções inteiras** do banco em `TEST_MONGO_URI`. Por isso, a suíte se recusa a rodar, antes de conectar, se o nome do banco não terminar em `_test` ou se o endereço não for local (`localhost`, `127.0.0.1`, `::1` ou `mongodb`, o serviço do Compose). A regra está em `tests/support/test-database.js` e vale também na CI. Sem `TEST_MONGO_URI`, só os testes unitários rodam.
+
+Suba apenas o MongoDB local, já em replica set:
+
+```bash
+docker compose run --rm mongo-init
+```
+
+No `.env`, use o valor do `.env.example`:
+
+```env
+TEST_MONGO_URI=mongodb://127.0.0.1:27017/fillobby_test?directConnection=true
+```
+
+O `directConnection=true` é necessário fora do Docker porque o replica set se anuncia como `mongodb:27017`, nome que só existe na rede do Compose. Encerre com `docker compose down`.
+
+Com o Compose completo ativo, também é possível rodar os testes sem configurar o host: `docker compose exec backend npm run test:ci`.
+
+### Contrato da API
 
 Ao alterar a API pública, atualize o OpenAPI e os testes de contrato em `tests/openapi-contract.test.js`. A implementação e as regras de domínio estão organizadas em `src/modules/`, com modelos em `src/models/`.
+
+### Mudança nos dois repositórios
+
+A CI testa cada PR com a branch **de mesmo nome** do `fillobby-frontend`, quando ela existe, ou com a `main`. Em uma mudança coordenada:
+
+1. use o mesmo nome de branch nos dois repositórios e envie as duas antes de abrir os PRs; se uma foi enviada depois, use **Re-run all jobs** na CI da outra ("Re-run failed jobs" reaproveita a referência antiga);
+2. mantenha as duas atualizadas com a `main` do próprio repositório: a CI falha se a branch irmã não contiver a `main` de lá;
+3. faça o merge do backend primeiro e apague a branch dele em seguida, pois o merge a deixa atrás da `main`;
+4. faça o merge do frontend e apague a branch dele também.
+
+**Todo PR que altera `docs/openapi.yaml` é uma mudança coordenada**, mesmo que nenhuma tela mude: a CI compara o arquivo com a cópia do frontend e falha logo no início se forem diferentes. Nesse caso, a branch de mesmo nome no frontend leva só a cópia e os tipos gerados (veja "Contrato da API" no README de lá).
+
+No push para a `main` a comparação não roda, porque entre os dois merges a cópia fica atrasada por alguns minutos. O E2E continua rodando contra a `main` do frontend: se falhar ali, a API nova é incompatível com o site atual e o merge do frontend é urgente. O disparo manual compara sempre, inclusive na `main`.
+
+Para testar outra combinação, dispare a CI manualmente e informe `companion_ref` (branch ou SHA), que tem prioridade e não exige que a referência contenha a `main`.
 
 O contrato `3.0.0` separa sugestões (`queue`) de partidas (`game-sessions`). Atualize backend e frontend juntos e use um banco local novo se seus dados descartáveis ainda utilizarem o ciclo anterior. Não há migração nem exclusão automática. Veja [a decisão e o escopo](docs/decisions/game-sessions.md).
