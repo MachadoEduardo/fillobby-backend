@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
@@ -11,6 +11,8 @@ import { resolveSticker } from "../../shared/stickers.js";
 import { sendAccountEmail } from "./mail.service.js";
 
 const REFRESH_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+// Se a resposta da renovacao se perder (rede, pagina recarregada), o navegador repete o token antigo.
+const REFRESH_RETRY_WINDOW_MS = 60 * 1000;
 const ACCOUNT_TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 function randomToken() {
@@ -19,6 +21,11 @@ function randomToken() {
 
 function hashToken(value) {
   return createHash("sha256").update(value).digest("hex");
+}
+
+// Derivado do anterior: repetir a renovacao devolve o mesmo token, sem guarda-lo no banco.
+function nextRefreshToken(refreshToken) {
+  return createHmac("sha256", env.jwtSecret).update(`refresh:${refreshToken}`).digest("base64url");
 }
 
 function accessToken(userId, sessionId) {
@@ -105,12 +112,15 @@ async function rejectRefreshToken(tokenHash) {
 export async function refresh(refreshToken) {
   if (!refreshToken) throw new AppError("AUTH_TOKEN_INVALID", "Sessao invalida.", 401);
   const tokenHash = hashToken(refreshToken);
-  const activeSession = {
-    refreshHash: tokenHash,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
+  const now = new Date();
+  const usable = { revokedAt: null, expiresAt: { $gt: now } };
+  const current = { ...usable, refreshHash: tokenHash };
+  const justRotated = {
+    ...usable,
+    previousRefreshHash: tokenHash,
+    refreshRotatedAt: { $gt: new Date(now.getTime() - REFRESH_RETRY_WINDOW_MS) },
   };
-  const session = await Session.findOne(activeSession);
+  const session = (await Session.findOne(current)) ?? (await Session.findOne(justRotated));
   if (!session) return rejectRefreshToken(tokenHash);
   const user = await User.findOne({ _id: session.user, isActive: true });
   if (!user) {
@@ -119,14 +129,18 @@ export async function refresh(refreshToken) {
   }
 
   // Rotate last: failing after the rotation would leave the client with a token that counts as reused.
-  const nextRefreshToken = randomToken();
-  const rotated = await Session.findOneAndUpdate(activeSession, {
-    $set: { refreshHash: hashToken(nextRefreshToken), previousRefreshHash: tokenHash },
+  const renewedToken = nextRefreshToken(refreshToken);
+  const rotated = await Session.findOneAndUpdate(current, {
+    $set: {
+      refreshHash: hashToken(renewedToken),
+      previousRefreshHash: tokenHash,
+      refreshRotatedAt: now,
+    },
   });
-  if (!rotated) return rejectRefreshToken(tokenHash);
+  if (!rotated && !(await Session.exists(justRotated))) return rejectRefreshToken(tokenHash);
   return {
     token: accessToken(user._id, session._id),
-    refreshToken: nextRefreshToken,
+    refreshToken: renewedToken,
     user: serializeUser(user),
   };
 }
