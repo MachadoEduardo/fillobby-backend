@@ -59,6 +59,9 @@ describe("OpenAPI response contract", () => {
     const unauthorized = await request(app).get("/api/v1/auth/me");
     expect(unauthorized.status).toBe(401);
     assertResponse("get", "/api/v1/auth/me", unauthorized);
+    const unhealthy = await request(app).get("/health");
+    expect(unhealthy.status).toBe(503);
+    assertResponse("get", "/health", unhealthy);
   });
 });
 
