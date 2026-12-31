@@ -7,6 +7,7 @@ import Game from "../src/models/Game.js";
 import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import QueueItem from "../src/models/QueueItem.js";
+import GameSession from "../src/models/GameSession.js";
 import User from "../src/models/User.js";
 import Vote from "../src/models/Vote.js";
 import VotingRound from "../src/models/VotingRound.js";
@@ -24,6 +25,7 @@ integration("voting rounds", () => {
     await Vote.deleteMany({});
     await VotingRound.deleteMany({});
     await QueueItem.deleteMany({});
+    await GameSession.deleteMany({});
     await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
@@ -98,7 +100,7 @@ integration("voting rounds", () => {
           .set(auth(owner.token))
           .send({ participantIds: [voter.user.id] })
       ).status,
-    ).toBe(409);
+    ).toBe(404);
   }, 15000);
 
   it("closes with the unique leader and resets losing suggestions for future rounds", async () => {
@@ -123,7 +125,7 @@ integration("voting rounds", () => {
       closedBy: { id: owner.user.id },
     });
     expect(closed.body.data.candidates.map((candidate) => candidate.voteCount)).toEqual([1, 0]);
-    expect((await QueueItem.findById(items[0].id)).status).toBe("WAITING_PLAYERS");
+    expect((await QueueItem.findById(items[0].id)).status).toBe("SELECTED");
     expect((await QueueItem.findById(items[1].id)).status).toBe("SUGGESTED");
     expect(
       (

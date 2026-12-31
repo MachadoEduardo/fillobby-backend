@@ -8,6 +8,8 @@ import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import Game from "../src/models/Game.js";
 import QueueItem from "../src/models/QueueItem.js";
+import GameSession from "../src/models/GameSession.js";
+import { createTestGameSession } from "./support/game-session.js";
 import Vote from "../src/models/Vote.js";
 
 const integration = process.env.TEST_MONGO_URI ? describe : describe.skip;
@@ -24,6 +26,7 @@ integration("history integration", () => {
   afterEach(async () => {
     await Vote.deleteMany({});
     await QueueItem.deleteMany({});
+    await GameSession.deleteMany({});
     await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
@@ -96,16 +99,16 @@ integration("history integration", () => {
     suggestedBy,
     participants = [],
     status = "COMPLETED",
-    completedAt,
+    endedAt,
   }) {
-    return QueueItem.create({
+    return createTestGameSession({
       group: group._id,
       game: game._id,
       suggestedBy: suggestedBy.user._id,
       participants: participants.map(({ user }) => user._id),
       readyUsers: participants.map(({ user }) => user._id),
       status,
-      completedAt: completedAt ?? null,
+      endedAt: endedAt ?? null,
     });
   }
 
@@ -116,14 +119,14 @@ integration("history integration", () => {
       game: context.firstGame,
       suggestedBy: context.first,
       participants: [context.first],
-      completedAt: new Date("2026-01-10T12:00:00.000Z"),
+      endedAt: new Date("2026-01-10T12:00:00.000Z"),
     });
     const newer = await createItem({
       ...context,
       game: context.secondGame,
       suggestedBy: context.second,
       participants: [context.first, context.second],
-      completedAt: new Date("2026-01-11T12:00:00.000Z"),
+      endedAt: new Date("2026-01-11T12:00:00.000Z"),
     });
     await createItem({
       ...context,
@@ -143,7 +146,7 @@ integration("history integration", () => {
       ...otherContext,
       game: otherContext.firstGame,
       suggestedBy: otherContext.first,
-      completedAt: new Date("2026-01-12T12:00:00.000Z"),
+      endedAt: new Date("2026-01-12T12:00:00.000Z"),
     });
 
     const response = await request(app)
@@ -172,7 +175,7 @@ integration("history integration", () => {
         },
       ],
     });
-    expect(response.body.data.historyItems[0].suggestedBy.email).toBeUndefined();
+    expect(response.body.data.historyItems[0].participants[0].email).toBeUndefined();
   });
 
   it("requires authentication and an active group membership", async () => {
@@ -202,13 +205,13 @@ integration("history integration", () => {
       ...context,
       game: context.firstGame,
       suggestedBy: context.first,
-      completedAt: new Date("2026-02-01T12:00:00.000Z"),
+      endedAt: new Date("2026-02-01T12:00:00.000Z"),
     });
     await createItem({
       ...context,
       game: context.secondGame,
       suggestedBy: context.first,
-      completedAt: new Date("2026-02-02T12:00:00.000Z"),
+      endedAt: new Date("2026-02-02T12:00:00.000Z"),
     });
 
     const response = await request(app)
@@ -236,14 +239,14 @@ integration("history integration", () => {
       game: context.firstGame,
       suggestedBy: context.first,
       participants: [context.first],
-      completedAt: new Date("2026-03-01T12:00:00.000Z"),
+      endedAt: new Date("2026-03-01T12:00:00.000Z"),
     });
     await createItem({
       ...context,
       game: context.secondGame,
       suggestedBy: context.second,
       participants: [context.second],
-      completedAt: new Date("2026-03-02T12:00:00.000Z"),
+      endedAt: new Date("2026-03-02T12:00:00.000Z"),
     });
 
     const query = `?gameId=${context.firstGame._id}` + `&participantId=${context.first.user._id}`;
@@ -262,13 +265,13 @@ integration("history integration", () => {
       ...context,
       game: context.firstGame,
       suggestedBy: context.first,
-      completedAt: new Date("2026-04-10T23:59:59.999Z"),
+      endedAt: new Date("2026-04-10T23:59:59.999Z"),
     });
     await createItem({
       ...context,
       game: context.secondGame,
       suggestedBy: context.second,
-      completedAt: new Date("2026-04-11T00:00:00.000Z"),
+      endedAt: new Date("2026-04-11T00:00:00.000Z"),
     });
 
     const response = await request(app)
@@ -295,14 +298,14 @@ integration("history integration", () => {
       ...context,
       game: context.firstGame,
       suggestedBy: context.first,
-      completedAt: new Date("2026-05-01T12:00:00.000Z"),
+      endedAt: new Date("2026-05-01T12:00:00.000Z"),
     });
 
     const cancellation = await request(app)
-      .delete(`/api/v1/groups/${context.group._id}/queue/${item._id}`)
+      .post(`/api/v1/groups/${context.group._id}/game-sessions/${item._id}/cancel`)
       .set("Authorization", `Bearer ${context.owner.token}`);
     expect(cancellation.status).toBe(409);
-    expect(cancellation.body.error.code).toBe("QUEUE_ITEM_IMMUTABLE");
-    expect(await QueueItem.exists({ _id: item._id })).toBeTruthy();
+    expect(cancellation.body.error.code).toBe("INVALID_SESSION_TRANSITION");
+    expect(await GameSession.exists({ _id: item._id })).toBeTruthy();
   });
 });

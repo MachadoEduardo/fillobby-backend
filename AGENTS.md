@@ -2,7 +2,7 @@
 
 ## Contexto do projeto
 
-Fillobby é uma API REST para grupos de amigos organizarem uma fila compartilhada de jogos. O backend deve permitir criar grupos privados, administrar membros, sugerir e votar em jogos, selecionar participantes, confirmar prontidão, controlar o ciclo de cada item da fila e consultar o histórico.
+Fillobby é uma API REST para grupos de amigos organizarem uma fila compartilhada de jogos. O backend deve permitir criar grupos privados, administrar membros, sugerir e votar em jogos, selecionar participantes, confirmar prontidão, controlar o ciclo de cada partida e consultar o histórico.
 
 O principal valor do projeto está nas regras de negócio executadas no backend:
 
@@ -11,9 +11,9 @@ O principal valor do projeto está nas regras de negócio executadas no backend:
 - cada usuário pode votar uma única vez em cada item;
 - participantes precisam ser membros ativos e respeitar o limite do jogo;
 - somente participantes podem marcar prontidão;
-- um item só fica `READY` quando todos os participantes estiverem prontos;
+- uma partida só fica `READY` quando todos os participantes estiverem prontos;
 - mudanças de status seguem uma máquina de estados explícita;
-- itens concluídos compõem um histórico somente leitura.
+- partidas concluídas compõem um histórico somente leitura.
 
 Priorize primeiro o MVP descrito em `doc_fillobby.docx`. Não implemente chat, notificações, WebSocket, integrações com plataformas, recomendações, estatísticas ou outras melhorias opcionais sem solicitação explícita.
 
@@ -56,6 +56,7 @@ src/
     groups/
     games/
     queue/
+    game-sessions/
     votes/
   middlewares/
   shared/
@@ -105,19 +106,15 @@ Responsabilidades:
 - Um usuário só altera o próprio voto e a própria prontidão.
 - Recursos de grupos inacessíveis não devem vazar informações; use `404` quando isso evitar enumeração indevida.
 
-### Fila e estados
+### Fila e partidas
 
-Estados:
-
-```text
-SUGGESTED -> VOTING -> WAITING_PLAYERS -> READY -> PLAYING -> COMPLETED
-```
-
-`CANCELLED` é um destino permitido a partir dos estados ativos conforme autorização administrativa. Não permita edição comum de itens `COMPLETED` ou `CANCELLED`.
-
-Mantenha as transições permitidas em uma estrutura explícita e centralizada no módulo da fila. Não espalhe comparações de status por controllers e rotas.
-
-No mesmo grupo, um jogo não pode possuir dois itens ativos simultaneamente. `COMPLETED` e `CANCELLED` não contam como ativos.
+- `QueueItem` guarda sugestões e votação: `SUGGESTED`, `VOTING`, `SELECTED`, `ARCHIVED` e `CANCELLED`.
+- `GameSession` controla participantes, prontidão e execução: `DRAFT ↔ READY → PLAYING → COMPLETED`. Cancelamento é permitido em estados não terminais.
+- Fechar uma rodada cria uma única partida e reserva a sugestão como `SELECTED` na mesma transação. Encerramento arquiva a origem e libera outra sugestão do jogo.
+- No mesmo grupo, o índice único impede duas sugestões do jogo em `SUGGESTED`, `VOTING` ou `SELECTED`.
+- Capacidade e dados do jogo são registrados na escolha. Participantes são registrados no início ou cancelamento; não reescreva snapshots ao editar cadastros.
+- Partidas concluídas ou canceladas são somente leitura. Não volte a implementar prontidão ou execução no módulo da fila.
+- Agenda, fuso, `SCHEDULED` e RSVP exigem escopo explícito; não antecipe esses fluxos. Veja `docs/decisions/game-sessions.md`.
 
 ### Votos, participantes e prontidão
 
@@ -129,14 +126,14 @@ No mesmo grupo, um jogo não pode possuir dois itens ativos simultaneamente. `CO
 - Use operações idempotentes para prontidão sempre que possível.
 - O status muda automaticamente para `READY` quando houver ao menos um participante e todos estiverem prontos.
 - Somente `OWNER` ou `ADMIN` pode iniciar ou concluir um jogo.
-- Ao concluir, preencha `completedAt`; fora de `COMPLETED`, evite manter esse campo preenchido.
+- O servidor registra `startedAt`, `endedAt` e `cancelledAt` nas ações correspondentes. Não aceite datas ou autores enviados pelo cliente.
 
 ### Histórico e remoções
 
-- Itens `COMPLETED` são histórico somente leitura.
+- Partidas `COMPLETED` são histórico somente leitura.
 - Jogos referenciados pelo histórico não devem ser excluídos fisicamente; prefira inativação.
 - O dono não pode sair antes de transferir a propriedade ou excluir o grupo.
-- Ao remover um membro, retire-o de participantes e prontidão dos itens anteriores a `PLAYING` e remova seus votos dos itens ativos.
+- Ao remover um membro, retire-o de participantes e prontidão das partidas em `DRAFT` ou `READY` e remova seus votos apenas das sugestões em `SUGGESTED` ou `VOTING`. Preserve partidas iniciadas e votos de decisões encerradas.
 - Operações que alteram várias coleções devem usar transação quando uma falha parcial puder quebrar invariantes importantes.
 
 ## API, validação e erros
@@ -167,7 +164,7 @@ No mesmo grupo, um jogo não pode possuir dois itens ativos simultaneamente. `CO
 - Use erros de aplicação com código HTTP e código estável; não compare textos de mensagens para decidir comportamento.
 - Valide `ObjectId`, body, params e query antes de executar a regra.
 - Limite paginação e use limite máximo de 100.
-- Não aceite do cliente campos controlados pelo servidor, como `owner`, `role`, `createdBy`, `voteCount`, `completedAt` e identidade do autor.
+- Não aceite do cliente campos controlados pelo servidor, como `owner`, `role`, `createdBy`, `voteCount`, `startedAt`, `endedAt`, `cancelledAt` e identidade do autor.
 - Use adequadamente `400`, `401`, `403`, `404`, `409` e `500`. Se o projeto adotar `422`, aplique-o de forma consistente.
 - Controllers devem encaminhar erros ao middleware, sem blocos repetidos de resposta.
 

@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Fillobby API
-  version: 2.3.0
+  version: 3.0.0
   description: |
     API REST para grupos de amigos organizarem uma fila compartilhada de jogos.
 
@@ -13,6 +13,7 @@ info:
     `Authorization: Bearer <token>`. Operações dentro de um grupo também exigem
     que o usuário seja um membro ativo. Recursos de grupos inacessíveis podem
     responder `404` para evitar enumeração.
+
 
 servers:
   - url: http://localhost:3000
@@ -29,6 +30,9 @@ tags:
   - name: Queue
   - name: Votes
   - name: History
+  - name: GameSessions
+    description: Participação, prontidão e execução de partidas.
+
 
 security:
   - bearerAuth: []
@@ -1106,7 +1110,7 @@ paths:
       tags: [Queue]
       operationId: closeVotingRound
       summary: Encerrar rodada e registrar vencedor
-      description: O maior placar vence; empate exige escolher um dos líderes. Sem votos, cancele a rodada.
+      description: O maior placar vence; empate exige escolher um dos líderes. Sem votos, cancele a rodada. O fechamento cria uma única partida e retorna gameSessionId na mesma transação.
       requestBody:
         required: false
         content:
@@ -1202,11 +1206,11 @@ paths:
         - name: status
           in: query
           description: |
-            Um ou mais estados ativos separados por vírgula. Quando ausente,
-            inclui todos os estados ativos.
+            Um ou mais estados reservados separados por vírgula (SUGGESTED, VOTING, SELECTED).
+            Quando ausente, inclui apenas SUGGESTED e VOTING; partidas escolhidas ficam em game-sessions.
           schema:
             type: string
-            example: VOTING,WAITING_PLAYERS
+            example: SUGGESTED,VOTING
         - name: search
           in: query
           description: Busca parcial pelo título do jogo.
@@ -1292,297 +1296,10 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
-  /api/v1/groups/{groupId}/queue/{itemId}/status:
-    parameters:
-      - $ref: "#/components/parameters/GroupId"
-      - $ref: "#/components/parameters/ItemId"
-    patch:
-      tags: [Queue]
-      operationId: transitionQueueItem
-      summary: Alterar estado do item
-      description: |
-        Exige `OWNER` ou `ADMIN`. As únicas transições públicas manuais são:
 
-        - `SUGGESTED` para `VOTING`;
-        - `READY` para `PLAYING`;
-        - `PLAYING` para `COMPLETED`.
 
-        A seleção de participantes controla `WAITING_PLAYERS`, e a prontidão
-        controla automaticamente a promoção para `READY`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TransitionQueueInput"
-      responses:
-        "200":
-          description: Estado alterado. Ao concluir, `completedAt` é preenchido.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "400":
-          description: "`INVALID_QUEUE_TRANSITION`: transição não permitida."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/InsufficientGroupRole"
-        "404":
-          description: "`GROUP_NOT_FOUND` ou `QUEUE_ITEM_NOT_FOUND`."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: "`QUEUE_ITEM_IMMUTABLE`: item concluído ou cancelado."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          $ref: "#/components/responses/ValidationError"
 
-  /api/v1/groups/{groupId}/queue/{itemId}/participants:
-    parameters:
-      - $ref: "#/components/parameters/GroupId"
-      - $ref: "#/components/parameters/ItemId"
-    put:
-      tags: [Queue]
-      operationId: selectQueueParticipants
-      summary: Definir participantes
-      description: |
-        Exige `OWNER` ou `ADMIN` e item em `VOTING` ou `WAITING_PLAYERS`.
-        Em itens com autoinscrição ativa, use PATCH para evitar sobrescrever
-        entradas e saídas simultâneas.
-        Todos os IDs devem representar membros ativos, sem duplicatas, e a
-        quantidade deve respeitar `game.maxPlayers`.
 
-        Ao selecionar durante `VOTING`, a prontidão anterior é esvaziada. Em
-        `WAITING_PLAYERS`, preserva-se a prontidão dos usuários que continuam
-        participantes. A resposta será `READY` se todos já estiverem prontos;
-        caso contrário, será `WAITING_PLAYERS`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SelectParticipantsInput"
-      responses:
-        "200":
-          description: Participantes definidos.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/InsufficientGroupRole"
-        "404":
-          description: "`GROUP_NOT_FOUND` ou `QUEUE_ITEM_NOT_FOUND`."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: "`QUEUE_PARTICIPANTS_NOT_EDITABLE`: estado não permite alteração."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          description: |
-            `VALIDATION_ERROR`, `MAX_PLAYERS_EXCEEDED` ou
-            `INVALID_QUEUE_PARTICIPANTS`.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-    patch:
-      tags: [Queue]
-      operationId: adjustQueueParticipants
-      summary: Adicionar ou remover participantes sem substituir a lista inteira
-      description: Exige OWNER ou ADMIN e item em WAITING_PLAYERS ou READY. Preserva alterações simultâneas de outros membros.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdjustParticipantsInput"
-      responses:
-        "200":
-          description: Participantes e prontidão recalculados.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/InsufficientGroupRole"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-
-  /api/v1/groups/{groupId}/queue/{itemId}/participants/me:
-    parameters:
-      - $ref: "#/components/parameters/GroupId"
-      - $ref: "#/components/parameters/ItemId"
-    post:
-      tags: [Queue]
-      operationId: joinQueueParticipants
-      summary: Inscrever-se no jogo
-      description: Requer membro ativo, autoinscrição ligada, item em WAITING_PLAYERS ou READY e vaga quando houver limite. Não marca prontidão.
-      responses:
-        "200":
-          description: Inscrição registrada, inclusive se já era participante.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-    delete:
-      tags: [Queue]
-      operationId: leaveQueueParticipants
-      summary: Sair voluntariamente antes da partida
-      description: Disponível para membros ativos em WAITING_PLAYERS ou READY, mesmo com autoinscrição desligada. Remove a própria prontidão.
-      responses:
-        "200":
-          description: Participação retirada, inclusive se já estava ausente.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-
-  /api/v1/groups/{groupId}/queue/{itemId}/self-enrollment:
-    parameters:
-      - $ref: "#/components/parameters/GroupId"
-      - $ref: "#/components/parameters/ItemId"
-    patch:
-      tags: [Queue]
-      operationId: setQueueSelfEnrollment
-      summary: Habilitar ou desabilitar autoinscrição do jogo
-      description: Exige OWNER ou ADMIN e item em WAITING_PLAYERS ou READY. Desligar não remove participantes.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SelfEnrollmentInput"
-      responses:
-        "200":
-          description: Preferência aplicada.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/InsufficientGroupRole"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-
-  /api/v1/groups/{groupId}/queue/{itemId}/ready:
-    parameters:
-      - $ref: "#/components/parameters/GroupId"
-      - $ref: "#/components/parameters/ItemId"
-    post:
-      tags: [Queue]
-      operationId: markQueueItemReady
-      summary: Marcar própria prontidão
-      description: |
-        Operação idempotente, disponível somente para participante do item em
-        `WAITING_PLAYERS` ou `READY`. Quando todos os participantes estiverem
-        prontos, o backend promove o item para `READY`.
-      responses:
-        "200":
-          description: Prontidão registrada.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`NOT_QUEUE_PARTICIPANT`: somente participantes podem alterar prontidão."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: "`GROUP_NOT_FOUND` ou `QUEUE_ITEM_NOT_FOUND`."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: "`QUEUE_READINESS_NOT_EDITABLE`: estado não permite alteração."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          $ref: "#/components/responses/ValidationError"
-    delete:
-      tags: [Queue]
-      operationId: unmarkQueueItemReady
-      summary: Retirar própria prontidão
-      description: |
-        Operação idempotente, disponível somente para participante do item em
-        `WAITING_PLAYERS` ou `READY`. O item volta para `WAITING_PLAYERS`.
-      responses:
-        "200":
-          description: Prontidão retirada.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/QueueItemSuccess"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: "`NOT_QUEUE_PARTICIPANT`: somente participantes podem alterar prontidão."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: "`GROUP_NOT_FOUND` ou `QUEUE_ITEM_NOT_FOUND`."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: "`QUEUE_READINESS_NOT_EDITABLE`: estado não permite alteração."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          $ref: "#/components/responses/ValidationError"
 
   /api/v1/groups/{groupId}/queue/{itemId}/votes:
     parameters:
@@ -1724,6 +1441,434 @@ paths:
           $ref: "#/components/responses/GroupNotFound"
         "422":
           $ref: "#/components/responses/ValidationError"
+  /api/v1/groups/{groupId}/game-sessions:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+    get:
+      tags:
+        - GameSessions
+      operationId: listGameSessions
+      summary: Listar partidas do grupo
+      description: Por padrão lista partidas DRAFT, READY e PLAYING. Paginação de 20 registros.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - in: query
+          name: status
+          schema:
+            type: string
+            pattern: ^(DRAFT|READY|PLAYING|COMPLETED|CANCELLED)(,(DRAFT|READY|PLAYING|COMPLETED|CANCELLED))*$
+      responses:
+        "200":
+          description: Operação concluída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionListSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404": &a1
+          description: Operação não permitida ou recurso indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409": *a1
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      tags:
+        - GameSessions
+      operationId: createLegacyGameSession
+      summary: Preparar partida de uma votação legada
+      description: Exige OWNER ou ADMIN e uma sugestão em VOTING sem rodada. Rodadas novas criam a partida
+        automaticamente no fechamento.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGameSessionInput"
+      responses:
+        "201":
+          description: Operação concluída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404": *a1
+        "409": *a1
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    get:
+      tags:
+        - GameSessions
+      operationId: getGameSession
+      summary: Consultar partida
+      responses:
+        "200":
+          description: Operação concluída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404": &a1
+          description: Operação não permitida ou recurso indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409": *a1
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}/participants:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    put:
+      tags:
+        - GameSessions
+      operationId: selectGameSessionParticipants
+      summary: Definir participantes
+      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
+        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelectParticipantsInput"
+      responses:
+        "200":
+          description: Participantes definidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404":
+          description: "`GROUP_NOT_FOUND` ou `QUEUE_ITEM_NOT_FOUND`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`QUEUE_PARTICIPANTS_NOT_EDITABLE`: estado não permite alteração."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: |
+            `VALIDATION_ERROR`, `MAX_PLAYERS_EXCEEDED` ou
+            `INVALID_QUEUE_PARTICIPANTS`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - GameSessions
+      operationId: adjustGameSessionParticipants
+      summary: Adicionar ou remover participantes sem substituir a lista inteira
+      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
+        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdjustParticipantsInput"
+      responses:
+        "200":
+          description: Participantes e prontidão recalculados.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}/participants/me:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      tags:
+        - GameSessions
+      operationId: joinGameSessionParticipants
+      summary: Inscrever-se no jogo
+      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
+        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      responses:
+        "200":
+          description: Inscrição registrada, inclusive se já era participante.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags:
+        - GameSessions
+      operationId: leaveGameSessionParticipants
+      summary: Sair voluntariamente antes da partida
+      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
+        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      responses:
+        "200":
+          description: Participação retirada, inclusive se já estava ausente.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}/self-enrollment:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    patch:
+      tags:
+        - GameSessions
+      operationId: setGameSessionSelfEnrollment
+      summary: Habilitar ou desabilitar autoinscrição do jogo
+      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
+        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelfEnrollmentInput"
+      responses:
+        "200":
+          description: Preferência aplicada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}/ready:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      tags:
+        - GameSessions
+      operationId: markGameSessionItemReady
+      summary: Marcar própria prontidão
+      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
+        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      responses:
+        "200":
+          description: Prontidão registrada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: "`NOT_QUEUE_PARTICIPANT`: somente participantes podem alterar prontidão."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "`GROUP_NOT_FOUND` ou `QUEUE_ITEM_NOT_FOUND`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`QUEUE_READINESS_NOT_EDITABLE`: estado não permite alteração."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags:
+        - GameSessions
+      operationId: unmarkGameSessionItemReady
+      summary: Retirar própria prontidão
+      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
+        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      responses:
+        "200":
+          description: Prontidão retirada.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: "`NOT_QUEUE_PARTICIPANT`: somente participantes podem alterar prontidão."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "`GROUP_NOT_FOUND` ou `QUEUE_ITEM_NOT_FOUND`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`QUEUE_READINESS_NOT_EDITABLE`: estado não permite alteração."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}/start:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      tags:
+        - GameSessions
+      operationId: startGameSession
+      summary: Iniciar partida pronta
+      description: Exige OWNER ou ADMIN. Datas e autor são controlados pelo servidor. Encerramento arquiva a
+        sugestão de origem atomicamente.
+      responses:
+        "200":
+          description: Operação concluída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404": &a1
+          description: Operação não permitida ou recurso indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409": *a1
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}/complete:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      tags:
+        - GameSessions
+      operationId: completeGameSession
+      summary: Concluir partida em andamento
+      description: Exige OWNER ou ADMIN. Datas e autor são controlados pelo servidor. Encerramento arquiva a
+        sugestão de origem atomicamente.
+      responses:
+        "200":
+          description: Operação concluída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404": &a1
+          description: Operação não permitida ou recurso indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409": *a1
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/groups/{groupId}/game-sessions/{sessionId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/GroupId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      tags:
+        - GameSessions
+      operationId: cancelGameSession
+      summary: Cancelar partida ativa
+      description: Exige OWNER ou ADMIN. Datas e autor são controlados pelo servidor. Encerramento arquiva a
+        sugestão de origem atomicamente.
+      responses:
+        "200":
+          description: Operação concluída.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GameSessionSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/InsufficientGroupRole"
+        "404": &a1
+          description: Operação não permitida ou recurso indisponível.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409": *a1
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
 
 components:
   securitySchemes:
@@ -1778,6 +1923,13 @@ components:
       in: query
       schema:
         $ref: "#/components/schemas/Platform"
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ObjectId"
+
 
   responses:
     RateLimited:
@@ -1854,15 +2006,18 @@ components:
       enum:
         - SUGGESTED
         - VOTING
-        - WAITING_PLAYERS
-        - READY
-        - PLAYING
-        - COMPLETED
+        - SELECTED
+        - ARCHIVED
         - CANCELLED
+
 
     ActiveQueueStatus:
       type: string
-      enum: [SUGGESTED, VOTING, WAITING_PLAYERS, READY, PLAYING]
+      enum:
+        - SUGGESTED
+        - VOTING
+        - SELECTED
+
 
     QueueSort:
       type: string
@@ -2114,24 +2269,59 @@ components:
     VotingRound:
       type: object
       additionalProperties: false
-      required: [id, groupId, status, candidates, startedBy, startedAt, closedBy, closedAt, winnerItemId]
+      required:
+        - id
+        - groupId
+        - status
+        - candidates
+        - startedBy
+        - startedAt
+        - closedBy
+        - closedAt
+        - winnerItemId
+        - gameSessionId
       properties:
-        id: { $ref: "#/components/schemas/ObjectId" }
-        groupId: { $ref: "#/components/schemas/ObjectId" }
-        status: { type: string, enum: [OPEN, CLOSED, CANCELLED] }
+        id:
+          $ref: "#/components/schemas/ObjectId"
+        groupId:
+          $ref: "#/components/schemas/ObjectId"
+        status:
+          type: string
+          enum:
+            - OPEN
+            - CLOSED
+            - CANCELLED
         candidates:
           type: array
           minItems: 1
           maxItems: 20
-          items: { $ref: "#/components/schemas/VotingRoundCandidate" }
-        startedBy: { $ref: "#/components/schemas/UserSummary" }
-        startedAt: { type: string, format: date-time }
+          items:
+            $ref: "#/components/schemas/VotingRoundCandidate"
+        startedBy:
+          $ref: "#/components/schemas/UserSummary"
+        startedAt:
+          type: string
+          format: date-time
         closedBy:
           oneOf:
-            - { $ref: "#/components/schemas/UserSummary" }
-            - { type: "null" }
-        closedAt: { type: [string, "null"], format: date-time }
-        winnerItemId: { type: [string, "null"], pattern: "^[a-fA-F0-9]{24}$" }
+            - $ref: "#/components/schemas/UserSummary"
+            - type: "null"
+        closedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        winnerItemId:
+          type:
+            - string
+            - "null"
+          pattern: ^[a-fA-F0-9]{24}$
+        gameSessionId:
+          type:
+            - string
+            - "null"
+          pattern: ^[a-fA-F0-9]{24}$
+
 
     StartVotingRoundInput:
       type: object
@@ -2161,13 +2351,8 @@ components:
         - suggestedBy
         - status
         - voteCount
-        - selfEnrollmentEnabled
         - votingRoundId
         - viewerHasVoted
-        - participantIds
-        - participants
-        - readyUserIds
-        - completedAt
         - createdAt
         - updatedAt
       properties:
@@ -2184,44 +2369,21 @@ components:
         voteCount:
           type: integer
           minimum: 0
-        selfEnrollmentEnabled:
-          type: boolean
-          description: Se membros ativos podem entrar por conta própria antes da partida.
         votingRoundId:
-          type: [string, "null"]
-          pattern: "^[a-fA-F0-9]{24}$"
+          type:
+            - string
+            - "null"
+          pattern: ^[a-fA-F0-9]{24}$
         viewerHasVoted:
           type: boolean
           description: Indica se o usuário autenticado já votou neste item.
-        participantIds:
-          type: array
-          uniqueItems: true
-          items:
-            $ref: "#/components/schemas/ObjectId"
-        participants:
-          type: array
-          uniqueItems: true
-          description: |
-            Resumos públicos dos participantes, na mesma ordem de
-            `participantIds`. No histórico, continuam presentes mesmo quando o
-            usuário já saiu ou foi removido do grupo.
-          items:
-            $ref: "#/components/schemas/UserSummary"
-        readyUserIds:
-          type: array
-          uniqueItems: true
-          description: Sempre é subconjunto de `participantIds`.
-          items:
-            $ref: "#/components/schemas/ObjectId"
-        completedAt:
-          type: [string, "null"]
-          format: date-time
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+
 
     Vote:
       type: object
@@ -2430,14 +2592,6 @@ components:
         gameId:
           $ref: "#/components/schemas/ObjectId"
 
-    TransitionQueueInput:
-      type: object
-      additionalProperties: false
-      required: [status]
-      properties:
-        status:
-          type: string
-          enum: [VOTING, PLAYING, COMPLETED]
 
     SelectParticipantsInput:
       type: object
@@ -2578,7 +2732,9 @@ components:
     AccountExportSuccess:
       type: object
       additionalProperties: false
-      required: [success, data]
+      required:
+        - success
+        - data
       properties:
         success:
           type: boolean
@@ -2586,7 +2742,15 @@ components:
         data:
           type: object
           description: Perfil, associações, jogos, sugestões, votos e avatar da própria conta.
-          required: [exportedAt, account, memberships, games, suggestions, votes, avatar]
+          required:
+            - exportedAt
+            - account
+            - memberships
+            - games
+            - suggestions
+            - votes
+            - avatar
+            - gameSessions
           properties:
             exportedAt:
               type: string
@@ -2610,7 +2774,42 @@ components:
               items:
                 type: object
             avatar:
-              type: [object, "null"]
+              type:
+                - object
+                - "null"
+            gameSessions:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                  - id
+                  - groupId
+                  - gameId
+                  - gameTitle
+                  - status
+                  - startedAt
+                  - endedAt
+                  - cancelledAt
+                properties:
+                  id:
+                    $ref: "#/components/schemas/ObjectId"
+                  groupId:
+                    $ref: "#/components/schemas/ObjectId"
+                  gameId:
+                    $ref: "#/components/schemas/ObjectId"
+                  gameTitle:
+                    type: string
+                  status:
+                    $ref: "#/components/schemas/GameSessionStatus"
+                  startedAt: &a1
+                    type:
+                      - string
+                      - "null"
+                    format: date-time
+                  endedAt: *a1
+                  cancelledAt: *a1
+
 
 
     LoginSuccess:
@@ -2916,7 +3115,9 @@ components:
     HistoryListSuccess:
       type: object
       additionalProperties: false
-      required: [success, data]
+      required:
+        - success
+        - data
       properties:
         success:
           type: boolean
@@ -2924,11 +3125,155 @@ components:
         data:
           type: object
           additionalProperties: false
-          required: [historyItems, meta]
+          required:
+            - historyItems
+            - meta
           properties:
             historyItems:
               type: array
               items:
-                $ref: "#/components/schemas/QueueItem"
+                $ref: "#/components/schemas/GameSession"
             meta:
               $ref: "#/components/schemas/PaginationMeta"
+
+    GameSessionStatus:
+      type: string
+      enum:
+        - DRAFT
+        - READY
+        - PLAYING
+        - COMPLETED
+        - CANCELLED
+
+    GameSession:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - groupId
+        - sourceQueueItemId
+        - votingRoundId
+        - createdById
+        - startedById
+        - endedById
+        - game
+        - status
+        - voteCount
+        - participants
+        - participantIds
+        - readyUserIds
+        - selfEnrollmentEnabled
+        - startedAt
+        - endedAt
+        - cancelledAt
+        - durationSeconds
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/ObjectId"
+        groupId:
+          $ref: "#/components/schemas/ObjectId"
+        sourceQueueItemId:
+          $ref: "#/components/schemas/ObjectId"
+        votingRoundId: &a1
+          type:
+            - string
+            - "null"
+          pattern: ^[a-fA-F0-9]{24}$
+        createdById: *a1
+        startedById: *a1
+        endedById: *a1
+        game:
+          $ref: "#/components/schemas/QueueGame"
+        status:
+          $ref: "#/components/schemas/GameSessionStatus"
+        voteCount:
+          type: integer
+          minimum: 0
+        participants:
+          type: array
+          uniqueItems: true
+          description: |
+            Resumos públicos dos participantes, na mesma ordem de
+            `participantIds`. No histórico, continuam presentes mesmo quando o
+            usuário já saiu ou foi removido do grupo.
+          items:
+            $ref: "#/components/schemas/UserSummary"
+        participantIds:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/ObjectId"
+        readyUserIds:
+          type: array
+          uniqueItems: true
+          description: Sempre é subconjunto de `participantIds`.
+          items:
+            $ref: "#/components/schemas/ObjectId"
+        selfEnrollmentEnabled:
+          type: boolean
+        startedAt: &a2
+          type:
+            - string
+            - "null"
+          format: date-time
+        endedAt: *a2
+        cancelledAt: *a2
+        durationSeconds:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    GameSessionSuccess:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: "#/components/schemas/GameSession"
+
+    GameSessionListSuccess:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - gameSessions
+            - meta
+          properties:
+            meta:
+              $ref: "#/components/schemas/PaginationMeta"
+            gameSessions:
+              type: array
+              items:
+                $ref: "#/components/schemas/GameSession"
+
+    CreateGameSessionInput:
+      type: object
+      additionalProperties: false
+      required:
+        - queueItemId
+      properties:
+        queueItemId:
+          $ref: "#/components/schemas/ObjectId"

@@ -8,6 +8,8 @@ import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import Game from "../src/models/Game.js";
 import QueueItem from "../src/models/QueueItem.js";
+import GameSession from "../src/models/GameSession.js";
+import { createTestGameSession } from "./support/game-session.js";
 import Vote from "../src/models/Vote.js";
 
 const integration = process.env.TEST_MONGO_URI ? describe : describe.skip;
@@ -24,6 +26,7 @@ integration("queue integration", () => {
   afterEach(async () => {
     await Vote.deleteMany({});
     await QueueItem.deleteMany({});
+    await GameSession.deleteMany({});
     await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
@@ -222,35 +225,24 @@ integration("queue integration", () => {
     expect(hidden.body.error.code).toBe("QUEUE_ITEM_NOT_FOUND");
   });
 
-  it("enforces administrative and valid status transitions", async () => {
+  it("removes the old queue execution endpoint", async () => {
     const { owner, member, group, game } = await createContext();
     const item = await QueueItem.create({
       group: group._id,
       game: game._id,
       suggestedBy: member.user._id,
     });
-    const forbidden = await request(app)
-      .patch(`/api/v1/groups/${group._id}/queue/${item._id}/status`)
-      .set("Authorization", `Bearer ${member.token}`)
-      .send({ status: "VOTING" });
-    expect(forbidden.status).toBe(403);
-    const voting = await request(app)
-      .patch(`/api/v1/groups/${group._id}/queue/${item._id}/status`)
+    const response = await request(app)
+      .patch(`/api/v1/groups/${group.id}/queue/${item.id}/status`)
       .set("Authorization", `Bearer ${owner.token}`)
       .send({ status: "VOTING" });
-    expect(voting.status).toBe(200);
-    expect(voting.body.data.status).toBe("VOTING");
-    const invalid = await request(app)
-      .patch(`/api/v1/groups/${group._id}/queue/${item._id}/status`)
-      .set("Authorization", `Bearer ${owner.token}`)
-      .send({ status: "PLAYING" });
-    expect(invalid.status).toBe(400);
-    expect(invalid.body.error.code).toBe("INVALID_QUEUE_TRANSITION");
+    expect(response.status).toBe(404);
+    expect((await QueueItem.findById(item.id)).status).toBe("SUGGESTED");
   });
 
   it("starts, completes and timestamps an item through valid administrative transitions", async () => {
     const { owner, member, group, game } = await createContext();
-    const item = await QueueItem.create({
+    const item = await createTestGameSession({
       group: group._id,
       game: game._id,
       suggestedBy: member.user._id,
@@ -259,17 +251,17 @@ integration("queue integration", () => {
       readyUsers: [member.user._id],
     });
     const playing = await request(app)
-      .patch(`/api/v1/groups/${group._id}/queue/${item._id}/status`)
+      .post(`/api/v1/groups/${group._id}/game-sessions/${item._id}/start`)
       .set("Authorization", `Bearer ${owner.token}`)
-      .send({ status: "PLAYING" });
+      .send({});
     expect(playing.status).toBe(200);
-    expect(playing.body.data.completedAt).toBeNull();
+    expect(playing.body.data.endedAt).toBeNull();
     const completed = await request(app)
-      .patch(`/api/v1/groups/${group._id}/queue/${item._id}/status`)
+      .post(`/api/v1/groups/${group._id}/game-sessions/${item._id}/complete`)
       .set("Authorization", `Bearer ${owner.token}`)
-      .send({ status: "COMPLETED" });
+      .send({});
     expect(completed.status).toBe(200);
-    expect(completed.body.data.completedAt).toEqual(expect.any(String));
+    expect(completed.body.data.endedAt).toEqual(expect.any(String));
   });
 
   it("cancels active items without deleting them and allows a future suggestion", async () => {
@@ -303,15 +295,13 @@ integration("queue integration", () => {
       group: group._id,
       game: game._id,
       suggestedBy: member.user._id,
-      status: "COMPLETED",
-      completedAt: new Date(),
+      status: "ARCHIVED",
     });
     const transition = await request(app)
       .patch(`/api/v1/groups/${group._id}/queue/${completed._id}/status`)
       .set("Authorization", `Bearer ${owner.token}`)
       .send({ status: "VOTING" });
-    expect(transition.status).toBe(409);
-    expect(transition.body.error.code).toBe("QUEUE_ITEM_IMMUTABLE");
+    expect(transition.status).toBe(404);
     const cancellation = await request(app)
       .delete(`/api/v1/groups/${group._id}/queue/${completed._id}`)
       .set("Authorization", `Bearer ${owner.token}`);

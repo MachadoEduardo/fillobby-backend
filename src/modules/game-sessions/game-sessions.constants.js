@@ -1,0 +1,7 @@
+export const SESSION_STATUS = Object.freeze({
+  DRAFT: "DRAFT",
+  READY: "READY",
+  PLAYING: "PLAYING",
+  COMPLETED: "COMPLETED",
+  CANCELLED: "CANCELLED",
+});

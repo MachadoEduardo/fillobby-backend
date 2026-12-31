@@ -18,6 +18,7 @@ const votingRoundSchema = new mongoose.Schema(
     closedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     closedAt: { type: Date, default: null },
     winnerItem: { type: mongoose.Schema.Types.ObjectId, ref: "QueueItem", default: null },
+    gameSession: { type: mongoose.Schema.Types.ObjectId, ref: "GameSession", default: null },
   },
   { timestamps: true },
 );

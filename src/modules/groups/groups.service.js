@@ -3,16 +3,12 @@ import mongoose from "mongoose";
 import Group from "../../models/Group.js";
 import GroupMember from "../../models/GroupMember.js";
 import QueueItem from "../../models/QueueItem.js";
+import GameSession from "../../models/GameSession.js";
+import { participationUpdate } from "../game-sessions/game-sessions.participation.js";
 import Vote from "../../models/Vote.js";
 import AppError from "../../shared/errors/AppError.js";
-import { ACTIVE_QUEUE_STATUSES, QUEUE_STATUS } from "../queue/queue.constants.js";
 
-const PRE_PLAYING_STATUSES = [
-  QUEUE_STATUS.SUGGESTED,
-  QUEUE_STATUS.VOTING,
-  QUEUE_STATUS.WAITING_PLAYERS,
-  QUEUE_STATUS.READY,
-];
+const PRE_PLAYING_STATUSES = ["DRAFT", "READY"];
 
 function inviteCode() {
   return randomBytes(6).toString("hex").toUpperCase();
@@ -103,46 +99,15 @@ async function deactivateMembership({ group, membership, userId, status, session
   membership.role = "MEMBER";
   await membership.save({ session });
 
-  await QueueItem.updateMany(
+  await GameSession.updateMany(
     { group: group._id, status: { $in: PRE_PLAYING_STATUSES } },
-    [
-      {
-        $set: {
-          participants: { $setDifference: ["$participants", [targetUserId]] },
-          readyUsers: { $setDifference: ["$readyUsers", [targetUserId]] },
-        },
-      },
-      {
-        $set: {
-          status: {
-            $cond: [
-              {
-                $in: ["$status", [QUEUE_STATUS.WAITING_PLAYERS, QUEUE_STATUS.READY]],
-              },
-              {
-                $cond: [
-                  {
-                    $and: [
-                      { $gt: [{ $size: "$participants" }, 0] },
-                      { $setEquals: ["$participants", "$readyUsers"] },
-                    ],
-                  },
-                  QUEUE_STATUS.READY,
-                  QUEUE_STATUS.WAITING_PLAYERS,
-                ],
-              },
-              "$status",
-            ],
-          },
-        },
-      },
-    ],
+    participationUpdate([], [targetUserId]),
     { session, updatePipeline: true },
   );
 
   const items = await QueueItem.find({
     group: group._id,
-    status: { $in: ACTIVE_QUEUE_STATUSES },
+    status: { $in: ["SUGGESTED", "VOTING"] },
   })
     .select("_id")
     .session(session);

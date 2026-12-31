@@ -166,13 +166,15 @@ Implementar recuperação de senha, verificação de e-mail e sessões revogáve
 
 ## Etapa 2 — Completar a organização da partida
 
-### 12. Criar `GameSession` — P1
+### 12. Criar `GameSession` — P1 — Parcial (núcleo implementado)
 
-Manter `QueueItem` como sugestão ou backlog e criar uma entidade para a partida escolhida, com jogo, origem da decisão, criador, horário, fuso, capacidade, participantes, início/fim real e estados `DRAFT`, `SCHEDULED`, `READY`, `PLAYING`, `COMPLETED` e `CANCELLED`.
+Implementado: `QueueItem` para sugestões/votação e `GameSession` para a partida escolhida, com origem da decisão, criador, capacidade registrada, participantes, prontidão, início/fim reais e estados `DRAFT`, `READY`, `PLAYING`, `COMPLETED` e `CANCELLED`. Fechamento transacional, reserva do jogo enquanto a partida está ativa, aba Partidas paginada e histórico com dados preservados. Veja [a decisão arquitetural](decisions/game-sessions.md).
+
+Pendente, deliberadamente reservado ao item 13: horário agendado, fuso e `SCHEDULED`. Sem RSVP, lista de espera ou notificações neste incremento.
 
 - **Valor:** remove a sobrecarga conceitual da fila e desbloqueia agenda e histórico confiável.
 - **Complexidade:** alta.
-- **Dependências:** migração dos itens atuais sem perda de histórico.
+- **Dependências:** atualização coordenada da API e frontend; banco local novo para dados descartáveis no formato anterior (não há dados de produção).
 - **Impacto:** fila, histórico, API, banco e frontend.
 - **Tipo:** funcional e arquitetural.
 

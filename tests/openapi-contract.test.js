@@ -10,6 +10,7 @@ import Game from "../src/models/Game.js";
 import Group from "../src/models/Group.js";
 import GroupMember from "../src/models/GroupMember.js";
 import QueueItem from "../src/models/QueueItem.js";
+import GameSession from "../src/models/GameSession.js";
 import User from "../src/models/User.js";
 import Session from "../src/models/Session.js";
 import Vote from "../src/models/Vote.js";
@@ -72,6 +73,7 @@ integration("OpenAPI central flow contract", () => {
     await Vote.deleteMany({});
     await VotingRound.deleteMany({});
     await QueueItem.deleteMany({});
+    await GameSession.deleteMany({});
     await Game.deleteMany({});
     await GroupMember.deleteMany({});
     await Group.deleteMany({});
@@ -167,27 +169,50 @@ integration("OpenAPI central flow contract", () => {
       .send({});
     expect(closed.status).toBe(200);
     assertResponse("post", closePath, closed);
-    const selfEnrollmentPath = "/api/v1/groups/{groupId}/queue/{itemId}/self-enrollment";
+    const sessionId = closed.body.data.gameSessionId;
+    const selfEnrollmentPath = "/api/v1/groups/{groupId}/game-sessions/{sessionId}/self-enrollment";
     const enabled = await request(app)
-      .patch(`/api/v1/groups/${groupId}/queue/${itemId}/self-enrollment`)
+      .patch(`/api/v1/groups/${groupId}/game-sessions/${sessionId}/self-enrollment`)
       .set("Authorization", authorization)
       .send({ enabled: true });
     assertResponse("patch", selfEnrollmentPath, enabled);
-    const ownPath = "/api/v1/groups/{groupId}/queue/{itemId}/participants/me";
+    const ownPath = "/api/v1/groups/{groupId}/game-sessions/{sessionId}/participants/me";
     const joined = await request(app)
-      .post(`/api/v1/groups/${groupId}/queue/${itemId}/participants/me`)
+      .post(`/api/v1/groups/${groupId}/game-sessions/${sessionId}/participants/me`)
       .set("Authorization", authorization)
       .send({});
     assertResponse("post", ownPath, joined);
     const adjusted = await request(app)
-      .patch(`/api/v1/groups/${groupId}/queue/${itemId}/participants`)
+      .patch(`/api/v1/groups/${groupId}/game-sessions/${sessionId}/participants`)
       .set("Authorization", authorization)
       .send({ addIds: [], removeIds: [] });
-    assertResponse("patch", "/api/v1/groups/{groupId}/queue/{itemId}/participants", adjusted);
+    assertResponse(
+      "patch",
+      "/api/v1/groups/{groupId}/game-sessions/{sessionId}/participants",
+      adjusted,
+    );
     const left = await request(app)
-      .delete(`/api/v1/groups/${groupId}/queue/${itemId}/participants/me`)
+      .delete(`/api/v1/groups/${groupId}/game-sessions/${sessionId}/participants/me`)
       .set("Authorization", authorization);
     assertResponse("delete", ownPath, left);
+    const sessions = await request(app)
+      .get(`/api/v1/groups/${groupId}/game-sessions`)
+      .set("Authorization", authorization);
+    assertResponse("get", "/api/v1/groups/{groupId}/game-sessions", sessions);
+    await request(app)
+      .post(`/api/v1/groups/${groupId}/game-sessions/${sessionId}/participants/me`)
+      .set("Authorization", authorization);
+    for (const action of ["ready", "start", "complete"]) {
+      const response = await request(app)
+        .post(`/api/v1/groups/${groupId}/game-sessions/${sessionId}/${action}`)
+        .set("Authorization", authorization);
+      expect(response.status).toBe(200);
+      assertResponse(
+        "post",
+        `/api/v1/groups/{groupId}/game-sessions/{sessionId}/${action}`,
+        response,
+      );
+    }
     const rounds = await request(app)
       .get(`/api/v1/groups/${groupId}/voting-rounds`)
       .set("Authorization", authorization);

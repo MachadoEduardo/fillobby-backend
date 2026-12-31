@@ -1,6 +1,6 @@
 # Fillobby — Backend
 
-API REST do Fillobby, aplicação para grupos de amigos escolherem jogos e organizarem partidas. O fluxo principal reúne grupo, sugestões, votação, seleção de participantes, prontidão e histórico. O backend concentra autenticação, permissões e regras de transição da fila; o cliente React está no repositório irmão `fillobby-frontend`.
+API REST do Fillobby, aplicação para grupos de amigos escolherem jogos e organizarem partidas. O fluxo principal reúne grupo, sugestões, votação, seleção de participantes, prontidão e histórico. O backend concentra autenticação, permissões e regras das sugestões e partidas; o cliente React está no repositório irmão `fillobby-frontend`.
 
 ## Requisitos e configuração
 
@@ -42,3 +42,5 @@ O Compose lê `RESEND_API_KEY` e `MAIL_FROM` do `.env` deste diretório; após a
 Com o Compose ativo, rode os testes de integração sem configurar MongoDB no host com `docker compose exec backend npm run test:ci`. Os testes E2E com Playwright ficam no frontend; seu README descreve como iniciar o ambiente isolado e executá-los.
 
 Ao alterar a API pública, atualize o OpenAPI e os testes de contrato em `tests/openapi-contract.test.js`. A implementação e as regras de domínio estão organizadas em `src/modules/`, com modelos em `src/models/`.
+
+O contrato `3.0.0` separa sugestões (`queue`) de partidas (`game-sessions`). Atualize backend e frontend juntos e use um banco local novo se seus dados descartáveis ainda utilizarem o ciclo anterior. Não há migração nem exclusão automática. Veja [a decisão e o escopo](docs/decisions/game-sessions.md).
