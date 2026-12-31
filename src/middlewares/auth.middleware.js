@@ -5,6 +5,14 @@ import mongoose from "mongoose";
 import env from "../config/env.js";
 import AppError from "../shared/errors/AppError.js";
 
+function verifyAccessToken(token) {
+  try {
+    return jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] });
+  } catch {
+    throw new AppError("AUTH_TOKEN_INVALID", "Token invalido ou expirado.", 401);
+  }
+}
+
 export default async function authMiddleware(req, res, next) {
   try {
     const header = req.get("authorization");
@@ -15,7 +23,7 @@ export default async function authMiddleware(req, res, next) {
     if (!token)
       throw new AppError("AUTH_TOKEN_REQUIRED", "Token de autenticacao obrigatorio.", 401);
 
-    const payload = jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] });
+    const payload = verifyAccessToken(token);
     if (!mongoose.isValidObjectId(payload.sid))
       throw new AppError("AUTH_TOKEN_INVALID", "Token invalido.", 401);
     const session = await Session.findOne({
@@ -32,7 +40,6 @@ export default async function authMiddleware(req, res, next) {
     req.authSession = session;
     return next();
   } catch (error) {
-    if (error instanceof AppError) return next(error);
-    return next(new AppError("AUTH_TOKEN_INVALID", "Token invalido ou expirado.", 401));
+    return next(error);
   }
 }

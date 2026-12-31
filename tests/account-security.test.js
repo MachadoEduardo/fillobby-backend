@@ -61,6 +61,25 @@ integration("account security", () => {
     return { Authorization: `Bearer ${token}` };
   }
 
+  it("keeps the session renewable when a renewal fails halfway", async () => {
+    await register();
+    const { refreshToken } = await createSession({
+      email: "security@example.com",
+      password: "Password123",
+    });
+    const cookie = `fillobby.refresh=${refreshToken}`;
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const findUser = vi.spyOn(User, "findOne").mockRejectedValueOnce(new Error("connection lost"));
+
+    const failed = await request(app).post("/api/v1/auth/refresh").set("Cookie", cookie);
+    const retried = await request(app).post("/api/v1/auth/refresh").set("Cookie", cookie);
+    findUser.mockRestore();
+    consoleError.mockRestore();
+
+    expect(failed.status).toBe(500);
+    expect(retried.status).toBe(200);
+  });
+
   it("rotates the refresh cookie and revokes a reused token", async () => {
     await register();
     const first = await login();
