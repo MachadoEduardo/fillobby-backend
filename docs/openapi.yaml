@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Fillobby API
-  version: 3.1.0
+  version: 3.2.0
   description: |
     API REST para grupos de amigos organizarem uma fila compartilhada de jogos.
 
@@ -1569,8 +1569,10 @@ paths:
         - GameSessions
       operationId: selectGameSessionParticipants
       summary: Definir participantes
-      description: Participação e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a
-        capacidade registrada na escolha do jogo. Após iniciar, participantes são imutáveis.
+      description: Substitui a lista inteira, por isso responde 409 enquanto as inscrições estiverem abertas, como
+        ocorre em toda partida nova. Nesse caso, use o PATCH, que preserva quem se inscreveu ao mesmo tempo. Participação
+        e prontidão podem mudar apenas em DRAFT ou READY. Respeita membros ativos e a capacidade registrada na
+        escolha do jogo. Após iniciar, participantes são imutáveis.
       requestBody:
         required: true
         content:
@@ -3253,6 +3255,8 @@ components:
             $ref: "#/components/schemas/ObjectId"
         selfEnrollmentEnabled:
           type: boolean
+          description: Indica se os membros podem se inscrever por conta própria. Começa ativo, e um administrador pode
+            desativar.
         startedAt: &a2
           type:
             - string
