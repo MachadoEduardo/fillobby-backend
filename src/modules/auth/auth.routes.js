@@ -9,6 +9,7 @@ import {
   tokenSchema,
   resetPasswordSchema,
 } from "./auth.validation.js";
+import { createRateLimitHandler } from "../../middlewares/rate-limit-handler.js";
 import { validate } from "../../middlewares/validation.middleware.js";
 import authMiddleware from "../../middlewares/auth.middleware.js";
 import env from "../../config/env.js";
@@ -19,18 +20,6 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
-
-function createRateLimitHandler(message) {
-  return (req, res) =>
-    res.status(429).json({
-      success: false,
-      error: {
-        code: "RATE_LIMIT_EXCEEDED",
-        message,
-        details: [],
-      },
-    });
-}
 
 const registerLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
