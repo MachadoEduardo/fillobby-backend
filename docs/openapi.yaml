@@ -614,6 +614,40 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  /api/v1/groups/invites/{inviteCode}:
+    get:
+      tags: [Groups]
+      operationId: getGroupInvite
+      summary: Ver de qual grupo é um convite
+      description: |
+        Rota pública, para a pessoa saber em qual grupo vai entrar antes de criar
+        a conta. Retorna somente o nome do grupo. Não associa ninguém ao grupo.
+      security: []
+      parameters:
+        - name: inviteCode
+          in: path
+          required: true
+          description: Comparado sem distinção entre maiúsculas e minúsculas.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 32
+      responses:
+        "200":
+          description: Convite válido.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupInviteSuccess"
+        "404":
+          description: "`INVITE_NOT_FOUND`: convite inexistente, renovado ou grupo inativo."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
   /api/v1/groups/{groupId}/leave:
     parameters:
       - $ref: "#/components/parameters/GroupId"
@@ -2886,6 +2920,22 @@ components:
           const: true
         data:
           $ref: "#/components/schemas/Group"
+
+    GroupInviteSuccess:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [groupName]
+          properties:
+            groupName:
+              type: string
 
     GroupListSuccess:
       type: object

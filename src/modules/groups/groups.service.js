@@ -212,13 +212,19 @@ export async function updateGroup({ groupId, userId, changes }) {
   return serializeGroup(group, membership, ["OWNER", "ADMIN"].includes(membership.role));
 }
 
-export async function joinGroup({ userId, inviteCode: code }) {
-  const group = await Group.findOne({
-    inviteCode: code.toUpperCase(),
-    isActive: true,
-  });
-
+async function findGroupByInvite(code) {
+  const group = await Group.findOne({ inviteCode: code.toUpperCase(), isActive: true });
   if (!group) throw new AppError("INVITE_NOT_FOUND", "Convite nao encontrado.", 404);
+  return group;
+}
+
+export async function getInvite({ inviteCode: code }) {
+  const group = await findGroupByInvite(code);
+  return { groupName: group.name };
+}
+
+export async function joinGroup({ userId, inviteCode: code }) {
+  const group = await findGroupByInvite(code);
 
   const existing = await GroupMember.findOne({
     group: group._id,

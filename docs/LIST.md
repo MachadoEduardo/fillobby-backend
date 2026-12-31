@@ -114,7 +114,7 @@ Criar `/invite/:code` e facilitar o compartilhamento do link. Quem ainda não es
 - **Impacto:** autenticação, grupos e frontend.
 - **Tipo:** funcional e UX.
 
-**Concluído:** `/invite/:code` preserva o convite no cadastro/login, exige confirmação para entrar e abre o grupo após sucesso. O ingresso de membro ativo é idempotente (`200`); convite inválido e membro removido recebem mensagens específicas. Administradores podem compartilhar o link pelo botão do grupo. A orientação curta já é dada pelo estado vazio da fila; não há tour obrigatório, prazo ou limite de usos.
+**Concluído:** `/invite/:code` mostra o nome do grupo antes do login (`GET /groups/invites/:inviteCode`, público e só com o nome), preserva o convite no cadastro/login, entra na conta logo após o cadastro, exige confirmação para entrar e abre o grupo após sucesso. O ingresso de membro ativo é idempotente (`200`); convite inválido e membro removido recebem mensagens específicas. Administradores podem compartilhar o link pelo botão do grupo. A orientação curta já é dada pelo estado vazio da fila; não há tour obrigatório, prazo ou limite de usos.
 
 ### 8. Fechamento real de votação — P1
 

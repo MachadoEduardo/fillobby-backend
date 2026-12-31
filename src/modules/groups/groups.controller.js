@@ -59,6 +59,17 @@ export async function update(req, res, next) {
   }
 }
 
+export async function invite(req, res, next) {
+  try {
+    return res.status(200).json({
+      success: true,
+      data: await groupsService.getInvite(req.validated.params),
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function join(req, res, next) {
   try {
     const { group, joined } = await groupsService.joinGroup({

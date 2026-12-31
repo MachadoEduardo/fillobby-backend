@@ -8,6 +8,7 @@ import {
   groupParamSchema,
   updateGroupSchema,
   joinGroupSchema,
+  inviteParamSchema,
   listMembersSchema,
   memberParamSchema,
   roleSchema,
@@ -15,6 +16,8 @@ import {
 } from "./groups.validation.js";
 
 const router = Router();
+// Público: quem recebe o convite vê o nome do grupo antes de ter conta.
+router.get("/invites/:inviteCode", validate(inviteParamSchema), controller.invite);
 router.use(authMiddleware);
 router.post("/", validate(createGroupSchema), controller.create);
 router.get("/", validate(listGroupsSchema), controller.list);
