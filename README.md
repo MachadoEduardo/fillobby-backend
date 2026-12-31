@@ -80,14 +80,15 @@ Ao alterar a API pública, atualize o OpenAPI e os testes de contrato em `tests/
 
 A CI testa cada PR com a branch **de mesmo nome** do `fillobby-frontend`, quando ela existe, ou com a `main`. Em uma mudança coordenada:
 
-1. use o mesmo nome de branch nos dois repositórios e envie as duas antes de abrir os PRs; se uma foi enviada depois, rode a CI da outra de novo;
-2. faça o merge do backend primeiro e do frontend em seguida;
-3. apague as duas branches após o merge, para que um PR futuro de mesmo nome não use uma versão antiga.
+1. use o mesmo nome de branch nos dois repositórios e envie as duas antes de abrir os PRs; se uma foi enviada depois, use **Re-run all jobs** na CI da outra ("Re-run failed jobs" reaproveita a referência antiga);
+2. mantenha as duas atualizadas com a `main` do próprio repositório: a CI falha se a branch irmã não contiver a `main` de lá;
+3. faça o merge do backend primeiro e apague a branch dele em seguida, pois o merge a deixa atrás da `main`;
+4. faça o merge do frontend e apague a branch dele também.
 
 **Todo PR que altera `docs/openapi.yaml` é uma mudança coordenada**, mesmo que nenhuma tela mude: a CI compara o arquivo com a cópia do frontend e falha logo no início se forem diferentes. Nesse caso, a branch de mesmo nome no frontend leva só a cópia e os tipos gerados (veja "Contrato da API" no README de lá).
 
-Na `main` a comparação não roda, porque entre os dois merges a cópia fica atrasada por alguns minutos. O E2E continua rodando contra a `main` do frontend: se falhar ali, a API nova é incompatível com o site atual e o merge do frontend é urgente.
+No push para a `main` a comparação não roda, porque entre os dois merges a cópia fica atrasada por alguns minutos. O E2E continua rodando contra a `main` do frontend: se falhar ali, a API nova é incompatível com o site atual e o merge do frontend é urgente. O disparo manual compara sempre, inclusive na `main`.
 
-Para testar outra combinação, dispare a CI manualmente e informe `companion_ref` (branch ou SHA), que tem prioridade.
+Para testar outra combinação, dispare a CI manualmente e informe `companion_ref` (branch ou SHA), que tem prioridade e não exige que a referência contenha a `main`.
 
 O contrato `3.0.0` separa sugestões (`queue`) de partidas (`game-sessions`). Atualize backend e frontend juntos e use um banco local novo se seus dados descartáveis ainda utilizarem o ciclo anterior. Não há migração nem exclusão automática. Veja [a decisão e o escopo](docs/decisions/game-sessions.md).
