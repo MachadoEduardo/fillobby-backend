@@ -12,7 +12,8 @@ import { sendAccountEmail } from "./mail.service.js";
 
 const REFRESH_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 // Se a resposta da renovacao se perder (rede, pagina recarregada), o navegador repete o token antigo.
-// Aceitar a repeticao evita derrubar o login; em troca, um token antigo roubado vale por mais 60 s.
+// Aceitar a repeticao evita derrubar o login; em troca, nesse prazo um token antigo roubado ainda pode
+// ser trocado pelo vigente. A reutilizacao so e detectada depois.
 const REFRESH_RETRY_WINDOW_MS = 60 * 1000;
 const ACCOUNT_TOKEN_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
