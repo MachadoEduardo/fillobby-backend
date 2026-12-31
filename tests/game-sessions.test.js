@@ -182,7 +182,8 @@ integration("game sessions", () => {
       .set({ Authorization: `Bearer ${await createTestAccessToken(outsider._id)}` })
       .send({});
 
-    expect([403, 404]).toContain(denied.status);
+    expect(denied.status).toBe(404);
+    expect(denied.body.error.code).toBe("GROUP_NOT_FOUND");
   });
 
   it("lets an admin close the enrollment of a new session", async () => {
