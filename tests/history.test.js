@@ -292,6 +292,38 @@ integration("history integration", () => {
     expect(invalid.status).toBe(422);
   });
 
+  it("filters by the instants of a local day", async () => {
+    const context = await createContext();
+    const lateNightInBrasilia = await createItem({
+      ...context,
+      game: context.firstGame,
+      suggestedBy: context.first,
+      endedAt: new Date("2026-12-11T01:00:00.000Z"),
+    });
+    await createItem({
+      ...context,
+      game: context.secondGame,
+      suggestedBy: context.second,
+      endedAt: new Date("2026-12-10T02:59:59.999Z"),
+    });
+    const filterBy = (from, to) =>
+      request(app)
+        .get(historyPath(context.group._id))
+        .query({ from, to })
+        .set("Authorization", `Bearer ${context.first.token}`);
+
+    const response = await filterBy("2026-12-10T03:00:00.000Z", "2026-12-11T02:59:59.999Z");
+    expect(response.status).toBe(200);
+    expect(response.body.data.historyItems.map(({ id }) => id)).toEqual([
+      lateNightInBrasilia._id.toString(),
+    ]);
+
+    // 13:00+03:00 is 10:00Z: later as text, earlier as an instant.
+    const reversed = await filterBy("2026-12-10T12:00:00.000Z", "2026-12-10T13:00:00+03:00");
+    expect(reversed.status).toBe(422);
+    expect((await filterBy("2026-02-30T03:00:00.000Z")).status).toBe(422);
+  });
+
   it("keeps a historical item immutable through common queue operations", async () => {
     const context = await createContext();
     const item = await createItem({

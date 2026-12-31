@@ -2,14 +2,6 @@ import GameSession from "../../models/GameSession.js";
 import { getActiveGroupContext } from "../groups/groups.service.js";
 import { serializeGameSession } from "../game-sessions/game-sessions.serializer.js";
 
-function startOfUtcDay(value) {
-  return new Date(`${value}T00:00:00.000Z`);
-}
-
-function endOfUtcDay(value) {
-  return new Date(`${value}T23:59:59.999Z`);
-}
-
 export async function listHistory({
   groupId,
   userId,
@@ -30,8 +22,8 @@ export async function listHistory({
   if (participantId) filter.participants = participantId;
   if (from || to) {
     filter.endedAt = {};
-    if (from) filter.endedAt.$gte = startOfUtcDay(from);
-    if (to) filter.endedAt.$lte = endOfUtcDay(to);
+    if (from) filter.endedAt.$gte = from;
+    if (to) filter.endedAt.$lte = to;
   }
 
   const [total, items] = await Promise.all([

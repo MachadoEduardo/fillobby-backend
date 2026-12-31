@@ -14,9 +14,17 @@ function isValidDateOnly(value) {
   );
 }
 
-const dateOnly = z
-  .string({ error: "Data deve ser informada no formato YYYY-MM-DD." })
-  .refine(isValidDateOnly, "Data deve ser valida e usar o formato YYYY-MM-DD.");
+const instant = z.iso.datetime({ offset: true });
+
+// Uma data sem horario vale o dia em UTC; para o dia local, o cliente envia os instantes.
+const dateBoundary = (timeOfDay) =>
+  z
+    .string({ error: "Data deve ser informada como YYYY-MM-DD ou instante ISO 8601." })
+    .refine(
+      (value) => isValidDateOnly(value) || instant.safeParse(value).success,
+      "Data deve ser valida e usar YYYY-MM-DD ou um instante ISO 8601 com fuso.",
+    )
+    .transform((value) => new Date(isValidDateOnly(value) ? `${value}T${timeOfDay}Z` : value));
 
 export const listHistorySchema = z.object({
   body: z.object({}).strict().default({}),
@@ -25,8 +33,8 @@ export const listHistorySchema = z.object({
   }),
   query: z
     .object({
-      from: dateOnly.optional(),
-      to: dateOnly.optional(),
+      from: dateBoundary("00:00:00.000").optional(),
+      to: dateBoundary("23:59:59.999").optional(),
       gameId: objectId("Identificador do jogo").optional(),
       participantId: objectId("Identificador do participante").optional(),
       page: z.coerce
