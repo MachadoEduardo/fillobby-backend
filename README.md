@@ -4,7 +4,7 @@ API REST do Fillobby, aplicação para grupos de amigos escolherem jogos e organ
 
 ## Requisitos e configuração
 
-Use Node.js 24.21.0 e npm 11.19.0 (veja `.nvmrc` e `package.json`). Para desenvolvimento nativo, tenha um MongoDB com replica set: as operações entre coleções usam transações. Copie `.env.example` para `.env` e ajuste `MONGO_URI`, `JWT_SECRET` e `FRONTEND_URL`. Para os testes de integração, configure `TEST_MONGO_URI` com um banco **isolado**, também em replica set. Não versione o `.env`.
+Use Node.js 24.21.0 e npm 11.19.0 (veja `.nvmrc` e `package.json`). Para desenvolvimento nativo, tenha um MongoDB com replica set: as operações entre coleções usam transações. Copie `.env.example` para `.env` e ajuste `MONGO_URI`, `JWT_SECRET` e `FRONTEND_URL`. Não versione o `.env`. Para os testes de integração, veja [Banco de testes](#banco-de-testes).
 
 ```bash
 nvm use
@@ -50,7 +50,29 @@ O Compose lê `RESEND_API_KEY` e `MAIL_FROM` do `.env` deste diretório; após a
 | `npm test` | Executa testes unitários e de integração; estes exigem `TEST_MONGO_URI` |
 | `npm run test:ci` | Exige `TEST_MONGO_URI` e impede integrações ignoradas |
 
-Com o Compose ativo, rode os testes de integração sem configurar MongoDB no host com `docker compose exec backend npm run test:ci`. Os testes E2E com Playwright ficam no frontend; seu README descreve como iniciar o ambiente isolado e executá-los.
+Os testes E2E com Playwright ficam no frontend; seu README descreve como iniciar o ambiente isolado e executá-los.
+
+### Banco de testes
+
+Os testes de integração **apagam coleções inteiras** do banco em `TEST_MONGO_URI`. Por isso, a suíte se recusa a rodar, antes de conectar, se o nome do banco não terminar em `_test` ou se o endereço não for local (`localhost`, `127.0.0.1`, `::1` ou `mongodb`, o serviço do Compose). A regra está em `tests/support/test-database.js` e vale também na CI. Sem `TEST_MONGO_URI`, só os testes unitários rodam.
+
+Suba apenas o MongoDB local, já em replica set:
+
+```bash
+docker compose run --rm mongo-init
+```
+
+No `.env`, use o valor do `.env.example`:
+
+```env
+TEST_MONGO_URI=mongodb://127.0.0.1:27017/fillobby_test?directConnection=true
+```
+
+O `directConnection=true` é necessário fora do Docker porque o replica set se anuncia como `mongodb:27017`, nome que só existe na rede do Compose. Encerre com `docker compose down`.
+
+Com o Compose completo ativo, também é possível rodar os testes sem configurar o host: `docker compose exec backend npm run test:ci`.
+
+### Contrato da API
 
 Ao alterar a API pública, atualize o OpenAPI e os testes de contrato em `tests/openapi-contract.test.js`. A implementação e as regras de domínio estão organizadas em `src/modules/`, com modelos em `src/models/`.
 
