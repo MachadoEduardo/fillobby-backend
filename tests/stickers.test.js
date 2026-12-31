@@ -25,6 +25,10 @@ describe("sticker rules", () => {
     expect(resolveSticker(undefined, "507f1f77bcf86cd799439011")).toBe(sticker);
   });
 
+  it("gives a sticker even when the person no longer exists", () => {
+    expect(STICKERS).toContain(resolveSticker(undefined, undefined));
+  });
+
   it("spreads the stickers among users created in sequence", () => {
     const stickers = STICKERS.map((_, index) =>
       resolveSticker(null, `507f1f77bcf86cd7994390${(16 + index).toString(16)}`),
@@ -70,6 +74,22 @@ integration("sticker integration", () => {
       .send(body);
   }
 
+  async function createGroupWithGame() {
+    const group = await Group.create({
+      name: "Grupo de teste",
+      owner: user._id,
+      inviteCode: "ABCDEF123456",
+    });
+    await GroupMember.create({ group: group._id, user: user._id, role: "OWNER" });
+    const game = await Game.create({
+      title: "Jogo",
+      normalizedTitle: "jogo",
+      platforms: ["PC"],
+      createdBy: user._id,
+    });
+    return { group, game };
+  }
+
   it("updates only the authenticated user sticker", async () => {
     const other = await User.create({
       name: "Bia Souza",
@@ -96,20 +116,44 @@ integration("sticker integration", () => {
     expect((await User.findById(user._id)).sticker).toBeNull();
   });
 
+  it("lists the queue when the author of a suggestion no longer exists", async () => {
+    const { group, game } = await createGroupWithGame();
+    const missingAuthor = new mongoose.Types.ObjectId();
+    await QueueItem.create({ group: group._id, game: game._id, suggestedBy: missingAuthor });
+
+    const response = await request(app)
+      .get(`/api/v1/groups/${group._id}/queue`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.queueItems).toHaveLength(1);
+    expect(STICKERS).toContain(response.body.data.queueItems[0].suggestedBy.sticker);
+  });
+
+  it("gives a sticker to players of matches recorded before stickers existed", async () => {
+    const { group, game } = await createGroupWithGame();
+    const session = await createTestGameSession({
+      group: group._id,
+      game: game._id,
+      status: "COMPLETED",
+      participants: [user._id],
+    });
+    await GameSession.collection.updateOne(
+      { _id: session._id },
+      { $unset: { "participantSnapshot.0.sticker": "" } },
+    );
+
+    const response = await request(app)
+      .get(`/api/v1/groups/${group._id}/game-sessions/${session._id}`)
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.participants[0].sticker).toBe(resolveSticker(null, user._id));
+  });
+
   it("keeps the sticker used in a match after the player changes it", async () => {
     await chooseSticker({ sticker: "wizard" });
-    const group = await Group.create({
-      name: "Grupo de teste",
-      owner: user._id,
-      inviteCode: "ABCDEF123456",
-    });
-    await GroupMember.create({ group: group._id, user: user._id, role: "OWNER" });
-    const game = await Game.create({
-      title: "Jogo",
-      normalizedTitle: "jogo",
-      platforms: ["PC"],
-      createdBy: user._id,
-    });
+    const { group, game } = await createGroupWithGame();
     const session = await createTestGameSession({
       group: group._id,
       game: game._id,
