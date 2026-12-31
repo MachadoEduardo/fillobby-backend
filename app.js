@@ -4,6 +4,7 @@ import express from "express";
 import helmet from "helmet";
 import connectDatabase from "./src/config/database.js";
 import env from "./src/config/env.js";
+import healthRoutes from "./src/modules/health/health.routes.js";
 import authRoutes from "./src/modules/auth/auth.routes.js";
 import groupsRoutes from "./src/modules/groups/groups.routes.js";
 import gamesRoutes from "./src/modules/games/games.routes.js";
@@ -44,6 +45,7 @@ app.use(express.json());
 app.get("/", (req, res) =>
   res.status(200).json({ success: true, data: { message: "API Fillobby em funcionamento!" } }),
 );
+app.use("/health", healthRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/profile", profileRoutes);
 app.use("/api/v1/groups/:groupId/history", historyRoutes);
