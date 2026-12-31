@@ -7,6 +7,7 @@ import GameSession from "../../models/GameSession.js";
 import { participationUpdate } from "../game-sessions/game-sessions.participation.js";
 import Vote from "../../models/Vote.js";
 import AppError from "../../shared/errors/AppError.js";
+import { resolveSticker } from "../../shared/stickers.js";
 
 const PRE_PLAYING_STATUSES = ["DRAFT", "READY"];
 
@@ -43,6 +44,7 @@ function serializeMember(member) {
     name: user.name,
     email: user.email,
     avatarUrl: user.avatarUrl ?? null,
+    sticker: resolveSticker(user.sticker, user._id ?? user),
     role: member.role,
     status: member.status,
     joinedAt: member.joinedAt,
@@ -269,7 +271,7 @@ export async function listMembers({ groupId, userId, page, limit, status }) {
   const [total, members] = await Promise.all([
     GroupMember.countDocuments(query),
     GroupMember.find(query)
-      .populate("user", "name email avatarUrl")
+      .populate("user", "name email avatarUrl sticker")
       .sort({ joinedAt: 1 })
       .skip((page - 1) * limit)
       .limit(limit),
@@ -302,7 +304,7 @@ export async function changeRole({ groupId, userId, targetUserId, role }) {
   target.role = role;
   await target.save();
 
-  return serializeMember(await target.populate("user", "name email avatarUrl"));
+  return serializeMember(await target.populate("user", "name email avatarUrl sticker"));
 }
 
 export async function removeMember({ groupId, userId, targetUserId }) {
@@ -408,7 +410,7 @@ export async function restoreMember({ groupId, userId, targetUserId }) {
   target.role = "MEMBER";
   target.joinedAt = new Date();
   await target.save();
-  return serializeMember(await target.populate("user", "name email avatarUrl"));
+  return serializeMember(await target.populate("user", "name email avatarUrl sticker"));
 }
 
 export async function regenerateInviteCode({ groupId, userId }) {

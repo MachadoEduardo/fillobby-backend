@@ -21,7 +21,7 @@ function id(value) {
 async function populateItem(item) {
   await item.populate([
     { path: "game", select: "title platforms maxPlayers coverUrl isActive" },
-    { path: "suggestedBy", select: "name avatarUrl" },
+    { path: "suggestedBy", select: "name avatarUrl sticker" },
   ]);
   return item;
 }
@@ -121,7 +121,7 @@ export async function listQueueItems({
     QueueItem.countDocuments(filter),
     QueueItem.find(filter)
       .populate("game", "title platforms maxPlayers coverUrl isActive")
-      .populate("suggestedBy", "name avatarUrl")
+      .populate("suggestedBy", "name avatarUrl sticker")
       .sort(sortOptions[sort])
       .skip((page - 1) * limit)
       .limit(limit),

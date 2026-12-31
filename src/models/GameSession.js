@@ -5,6 +5,7 @@ const personSnapshot = new mongoose.Schema(
     id: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     name: { type: String, required: true },
     avatarUrl: { type: String, default: null },
+    sticker: { type: String, default: null },
   },
   { _id: false },
 );

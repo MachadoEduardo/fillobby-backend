@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { passwordSchema } from "../auth/auth.validation.js";
+import { STICKERS } from "../../shared/stickers.js";
 
 const emptyQuery = z.object({}).default({});
 const platforms = ["PC", "PlayStation", "Xbox", "Switch"];
@@ -53,6 +54,12 @@ export const updatePreferencesSchema = z.object({
         ),
     })
     .strict(),
+  params: z.object({}),
+  query: emptyQuery,
+});
+
+export const updateStickerSchema = z.object({
+  body: z.object({ sticker: z.enum(STICKERS, { error: "Figurinha invalida." }) }).strict(),
   params: z.object({}),
   query: emptyQuery,
 });

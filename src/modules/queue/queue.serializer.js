@@ -1,3 +1,5 @@
+import { resolveSticker } from "../../shared/stickers.js";
+
 function id(value) {
   return value?.toString();
 }
@@ -11,6 +13,7 @@ function serializeUserSummary(user) {
     id: referenceId(user),
     name: user?.name,
     avatarUrl: user?.avatarUrl ?? null,
+    sticker: resolveSticker(user?.sticker, referenceId(user)),
   };
 }
 

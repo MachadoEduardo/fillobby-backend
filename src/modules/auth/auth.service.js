@@ -7,6 +7,7 @@ import Session from "../../models/Session.js";
 import AccountToken from "../../models/AccountToken.js";
 import env from "../../config/env.js";
 import AppError from "../../shared/errors/AppError.js";
+import { resolveSticker } from "../../shared/stickers.js";
 import { sendAccountEmail } from "./mail.service.js";
 
 const REFRESH_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
@@ -34,6 +35,7 @@ export function serializeUser(user) {
     name: user.name,
     email: user.email,
     avatarUrl: user.avatarUrl ?? null,
+    sticker: resolveSticker(user.sticker, user._id),
     preferredPlatforms: user.preferredPlatforms ?? [],
     emailVerified: Boolean(user.emailVerifiedAt),
   };

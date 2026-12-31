@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: Fillobby API
-  version: 3.0.0
+  version: 3.1.0
   description: |
     API REST para grupos de amigos organizarem uma fila compartilhada de jogos.
 
@@ -401,6 +401,29 @@ paths:
       responses:
         "200":
           description: Preferencias atualizadas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSuccess"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/profile/sticker:
+    patch:
+      tags: [Profile]
+      operationId: updateOwnSticker
+      summary: Escolher a figurinha
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStickerInput"
+      responses:
+        "200":
+          description: Figurinha atualizada.
           content:
             application/json:
               schema:
@@ -2084,10 +2107,18 @@ components:
           type: integer
           minimum: 0
 
+    Sticker:
+      type: string
+      description: |
+        Figurinha que representa a pessoa. Sempre preenchida: quem ainda não escolheu
+        recebe uma figurinha fixa, derivada do próprio identificador.
+      enum:
+        [streamer, nerd, dj, hoodie, cap, kpop, wizard, grandma, support, punk, mustache, anime]
+
     PublicUser:
       type: object
       additionalProperties: false
-      required: [id, name, email, avatarUrl, preferredPlatforms, emailVerified]
+      required: [id, name, email, avatarUrl, sticker, preferredPlatforms, emailVerified]
       properties:
         id:
           $ref: "#/components/schemas/ObjectId"
@@ -2105,6 +2136,8 @@ components:
         avatarUrl:
           type: [string, "null"]
           format: uri
+        sticker:
+          $ref: "#/components/schemas/Sticker"
         preferredPlatforms:
           type: array
           maxItems: 4
@@ -2115,7 +2148,7 @@ components:
     UserSummary:
       type: object
       additionalProperties: false
-      required: [id, name, avatarUrl]
+      required: [id, name, avatarUrl, sticker]
       properties:
         id:
           $ref: "#/components/schemas/ObjectId"
@@ -2125,6 +2158,8 @@ components:
         avatarUrl:
           type: [string, "null"]
           format: uri
+        sticker:
+          $ref: "#/components/schemas/Sticker"
 
     Group:
       type: object
@@ -2169,7 +2204,7 @@ components:
     Member:
       type: object
       additionalProperties: false
-      required: [id, name, email, avatarUrl, role, status, joinedAt]
+      required: [id, name, email, avatarUrl, sticker, role, status, joinedAt]
       properties:
         id:
           $ref: "#/components/schemas/ObjectId"
@@ -2181,6 +2216,8 @@ components:
         avatarUrl:
           type: [string, "null"]
           format: uri
+        sticker:
+          $ref: "#/components/schemas/Sticker"
         role:
           $ref: "#/components/schemas/GroupRole"
         status:
@@ -2467,6 +2504,14 @@ components:
           type: string
           format: password
           minLength: 1
+
+    UpdateStickerInput:
+      type: object
+      additionalProperties: false
+      required: [sticker]
+      properties:
+        sticker:
+          $ref: "#/components/schemas/Sticker"
 
     UpdatePreferencesInput:
       type: object

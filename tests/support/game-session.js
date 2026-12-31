@@ -28,6 +28,7 @@ export async function createTestGameSession(input) {
       id: person._id,
       name: person.name,
       avatarUrl: person.avatarUrl ?? null,
+      sticker: person.sticker ?? null,
     })),
   });
 }
